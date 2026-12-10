@@ -1,7 +1,6 @@
 package com.nuvio.tv.updater
 
 import android.content.Context
-import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.updater.model.AppUpdate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -45,7 +44,7 @@ class UpdateDownloadStore @Inject constructor(
     suspend fun pendingInstall(): Pair<String, File>? {
         val (tag, path) = updatePreferences.downloadedUpdate.first() ?: return null
         val file = File(path)
-        if (!file.exists() || !VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) return null
+        if (!file.exists() || compareInstalledTvRelease(tag) <= 0) return null
         return tag to file
     }
 
@@ -70,6 +69,6 @@ class UpdateDownloadStore @Inject constructor(
 
     suspend fun clearIfInstalled() {
         val (tag, _) = updatePreferences.downloadedUpdate.first() ?: return
-        if (!VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) clear()
+        if (compareInstalledTvRelease(tag) <= 0) clear()
     }
 }

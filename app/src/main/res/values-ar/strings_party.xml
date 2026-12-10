@@ -4,7 +4,7 @@
     <string name="party_start_title">شاهدوا معًا</string>
     <string name="party_start_description">ادعُ أصدقاءك. يشغّل كل شخص من مصادره الخاصة ويبقى الجميع متزامنين.</string>
     <string name="party_start_action">بدء مشاهدة جماعية</string>
-    <string name="party_sign_in_required">سجّل الدخول إلى حساب Nuvio لاستخدام المشاهدات الجماعية.</string>
+    <string name="party_sign_in_required">سجّل الدخول إلى حساب Rooster TV لاستخدام المشاهدات الجماعية.</string>
     <string name="party_unavailable">المشاهدات الجماعية غير متاحة حاليًا.</string>
     <string name="party_experimental">المشاهدات الجماعية تجريبية وقد لا تعمل كما هو متوقع.</string>
     <string name="party_code_label">رمز المشاهدة الجماعية</string>
@@ -72,7 +72,7 @@
     <string name="party_share_unavailable">لا يمكن مشاركة هذا البث.</string>
     <string name="party_shared_by">شاركه %1$s</string>
     <string name="party_invite_scan">امسح بهاتفك للانضمام</string>
-    <string name="party_invite_share">أو شارك الرمز. يمكن للأصدقاء إدخاله في المشاهدة الجماعية على أي تطبيق Nuvio.</string>
+    <string name="party_invite_share">أو شارك الرمز. يمكن للأصدقاء إدخاله في المشاهدة الجماعية على أي تطبيق Rooster TV.</string>
     <string name="party_invite_qr">رمز QR لدعوة المشاهدة الجماعية</string>
     <string name="party_phone_chat_note">افتح مشاهدة جماعية على هاتفك بهذا الملف الشخصي للدردشة.</string>
 </resources>

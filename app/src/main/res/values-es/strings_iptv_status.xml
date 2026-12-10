@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Se ha restaurado tu configuración de TV en directo."</string>
     <string name="iptv_status_sync_saved">"Tu configuración de TV en directo está guardada."</string>
     <string name="iptv_status_sync_incomplete">"No se ha podido completar la sincronización. Se volverá a intentar."</string>
-    <string name="iptv_status_sync_sign_in_again">"Vuelve a iniciar sesión en Nuvio para sincronizar."</string>
+    <string name="iptv_status_sync_sign_in_again">"Vuelve a iniciar sesión en Rooster TV para sincronizar."</string>
     <string name="iptv_status_sync_conflict">"Tu configuración guardada ha cambiado en otro televisor. Inténtalo de nuevo."</string>
     <string name="iptv_status_sync_too_big">"Tu configuración de TV en directo es demasiado grande para guardarla en la nube."</string>
     <string name="iptv_status_sync_limit">"Se ha guardado demasiadas veces hoy. La sincronización continuará mañana."</string>

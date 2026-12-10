@@ -12,6 +12,19 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
+private const val TV_RELEASE_BASE = "https://roostertv.nolanslab.cc/downloads/tv/"
+
+// The tag also survives restarts in the existing download and install state.
+internal fun compareInstalledTvRelease(tag: String): Int {
+    val code = tag.substringAfterLast('#', "").toIntOrNull()
+    if (code != null) return code.compareTo(BuildConfig.VERSION_CODE)
+    return when {
+        VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME) -> 1
+        VersionUtils.isRemoteNewer(BuildConfig.VERSION_NAME, tag) -> -1
+        else -> 0
+    }
+}
+
 internal class NoEligibleUpdateException(channel: UpdateChannel) :
     IllegalStateException("No compatible APK release found for ${channel.storedValue} channel")
 
@@ -30,6 +43,7 @@ class UpdateRepository @Inject constructor(
         return runCatching {
             val owner = BuildConfig.GITHUB_OWNER
             val repo = BuildConfig.GITHUB_REPO
+            if (owner.isBlank() || repo.isBlank()) return@runCatching latestRoosterRelease(channel)
 
             val releases = when (channel) {
                 UpdateChannel.STABLE -> {
@@ -70,6 +84,31 @@ class UpdateRepository @Inject constructor(
                 assetUrl = asset.browserDownloadUrl,
                 assetSizeBytes = asset.size,
                 assetSha256 = Checksum.fromDigest(asset.digest)
+            )
+        }
+    }
+
+    private suspend fun latestRoosterRelease(channel: UpdateChannel): AppUpdate = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("${TV_RELEASE_BASE}latest.json").build()
+        okHttpClient.newCall(request).execute().use { response ->
+            if (response.code == 404) throw NoEligibleUpdateException(channel)
+            check(response.isSuccessful) { "RoosterTV update check failed (${response.code})" }
+            val json = JSONObject(response.body?.string() ?: error("Empty RoosterTV release"))
+            val version = json.getString("versionName").trim()
+            val code = json.getInt("versionCode")
+            val size = json.getLong("size")
+            val hash = Checksum.fromDigest(json.getString("sha256")) ?: error("Invalid APK digest")
+            check(json.getString("packageName") == BuildConfig.APPLICATION_ID && version.isNotEmpty() &&
+                '#' !in version && code > 0 && size > 0) { "Invalid RoosterTV TV release" }
+            AppUpdate(
+                tag = "$version#$code",
+                title = version,
+                notes = "",
+                releaseUrl = null,
+                assetName = "roostertv-tv-$code.apk",
+                assetUrl = "$TV_RELEASE_BASE$hash.apk",
+                assetSizeBytes = size,
+                assetSha256 = hash
             )
         }
     }

@@ -104,8 +104,9 @@ class LiveTvCloudSync @Inject constructor(
     private val json = "application/json; charset=utf-8".toMediaType()
 
     private val available: Boolean =
-        !serverConfiguration.isCustom &&
-            serverConfiguration.backendUrl.toHttpUrlOrNull()?.host.equals("api.nuvio.tv", ignoreCase = true)
+        serverConfiguration.backendUrl.toHttpUrlOrNull()?.host
+            ?.let { it.equals("roostertv-api.nolanslab.cc", ignoreCase = true) }
+            ?: false
 
     private val _state = MutableStateFlow(
         CloudSyncState(available = available, lastSyncMs = store.getLong(KEY_LAST_SYNC, 0L))
@@ -159,7 +160,18 @@ class LiveTvCloudSync @Inject constructor(
                 if (switched) _state.value = _state.value.copy(busy = false, prompt = null, message = null)
                 _state.value = _state.value.copy(signedIn = true, email = authState.email, enabled = on)
                 mutex.withLock {
-                    if (on) reconcileAndReport(authState.userId) else decideFirstTime(authState.userId, explicit = false)
+                    if (on) {
+                        reconcileAndReport(authState.userId)
+                        return@withLock
+                    }
+                    // The sign-in exchange that just landed can still be invisible to these calls
+                    // (the session arrives a moment later), so a first-time look may fail without
+                    // leaving a trace. Retry briefly instead of leaving a saved setup unrestored.
+                    repeat(3) { attempt ->
+                        if (attempt > 0) delay(4_000L)
+                        if (decideFirstTime(authState.userId, explicit = false)) return@withLock
+                        if (userId != authState.userId || tokenFor(authState.userId) == null) return@withLock
+                    }
                 }
             }
             AuthState.SignedOut -> {
@@ -421,15 +433,16 @@ class LiveTvCloudSync @Inject constructor(
      * said yes, or turned it on in settings) it goes ahead instead of asking again.
      * Must be called with the lock held.
      */
-    private suspend fun decideFirstTime(uid: String, explicit: Boolean) {
-        if (tokenFor(uid) == null || (!explicit && store.getBoolean(KEY_DECLINED + uid, false))) return
-        runCatching {
+    private suspend fun decideFirstTime(uid: String, explicit: Boolean): Boolean {
+        if (tokenFor(uid) == null || (!explicit && store.getBoolean(KEY_DECLINED + uid, false))) return true
+        return runCatching {
             val local = prefs.exportForSync()
             val hasLocal = prefs.syncHasSources(local) || CloudPreferencePatch.hasChoices(parts.strip(local), explicit)
             val remote = fetch(uid)
             when {
                 remote is Remote.Failed -> {
                     if (explicit && tokenFor(uid) != null) _state.value = _state.value.copy(message = failText(remote.code))
+                    false
                 }
                 remote is Remote.Found && usable(remote.data) -> {
                     if (!prefs.syncHasSources(local) && !CloudPreferencePatch.hasChoices(parts.strip(local), false)) {
@@ -444,6 +457,7 @@ class LiveTvCloudSync @Inject constructor(
                     } else {
                         _state.value = _state.value.copy(prompt = CloudPrompt.Choose)
                     }
+                    true
                 }
                 else -> {
                     // A source-free setup can start with just the preferences the person has chosen.
@@ -453,11 +467,12 @@ class LiveTvCloudSync @Inject constructor(
                         explicit -> backUpFirst(uid, savedRevision, initialUpload(parts.strip(local)))
                         else -> _state.value = _state.value.copy(prompt = CloudPrompt.BackUp)
                     }
+                    true
                 }
             }
-            Unit
-        }.onFailure {
+        }.getOrElse {
             if (explicit && tokenFor(uid) != null) _state.value = _state.value.copy(message = text(R.string.iptv_status_sync_unreachable))
+            false
         }
     }
 
@@ -777,7 +792,7 @@ class LiveTvCloudSync @Inject constructor(
 
     companion object {
         /** Our own small service (the livetv-cloud Worker). */
-        const val CLOUD_URL = "https://livetv-cloud.nuvioplusiptv.workers.dev"
+        const val CLOUD_URL = "https://roostertv-api.nolanslab.cc/functions/v1/livetv-cloud"
         private const val KEY_ENABLED = "enabled_"
         private const val KEY_DECLINED = "declined_"
         private const val KEY_BASE_USER = "base_user"

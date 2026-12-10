@@ -10,11 +10,11 @@
     <string name="iptv_drive_folder_here">"Папка: %1$s"</string>
     <string name="iptv_drive_folder_save_here">"✓  Сохранять записи сюда"</string>
     <string name="iptv_drive_folder_make">"＋  Новая папка «%1$s»"</string>
-    <string name="iptv_drive_folder_default_name">"Записи Nuvio"</string>
+    <string name="iptv_drive_folder_default_name">"Записи Rooster TV"</string>
     <string name="iptv_drive_folder_up">"‹  Назад"</string>
     <string name="iptv_drive_folder_cant_write">"Эта приставка не даёт приложению сохранять в эту папку. Попробуйте другую папку или другой диск. Диск NTFS, возможно, нужно отформатировать в exFAT."</string>
     <string name="iptv_drive_folder_access_title">"Разрешить доступ к дискам"</string>
-    <string name="iptv_drive_folder_access_message">"Чтобы сохранять в любую папку на диске, Android должен включить для этого приложения «Доступ ко всем файлам». На следующем экране включите «Разрешить доступ к управлению всеми файлами» для Nuvio + IPTV и нажмите «Назад». Приложение использует это только для выбранных вами папок записей."</string>
+    <string name="iptv_drive_folder_access_message">"Чтобы сохранять в любую папку на диске, Android должен включить для этого приложения «Доступ ко всем файлам». На следующем экране включите «Разрешить доступ к управлению всеми файлами» для Rooster TV и нажмите «Назад». Приложение использует это только для выбранных вами папок записей."</string>
     <string name="iptv_drive_folder_access_open">"Открыть настройки"</string>
     <string name="iptv_drive_folder_access_missing">"На этой приставке нет экрана «Доступ ко всем файлам», поэтому папку на диске здесь выбрать нельзя."</string>
     <string name="iptv_drive_folder_unsupported">"Для выбора папки на диске нужен Android 11 или новее. На этой приставке записи могут идти на диск из списка, если Android выделит приложению папку на нём."</string>

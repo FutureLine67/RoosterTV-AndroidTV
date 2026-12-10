@@ -10,11 +10,11 @@
     <string name="iptv_drive_folder_here">"المجلد: %1$s"</string>
     <string name="iptv_drive_folder_save_here">"✓  حفظ التسجيلات هنا"</string>
     <string name="iptv_drive_folder_make">"＋  مجلد جديد \"%1$s\""</string>
-    <string name="iptv_drive_folder_default_name">"تسجيلات Nuvio"</string>
+    <string name="iptv_drive_folder_default_name">"تسجيلات Rooster TV"</string>
     <string name="iptv_drive_folder_up">"‹  رجوع"</string>
     <string name="iptv_drive_folder_cant_write">"لا يسمح هذا الجهاز للتطبيق بالحفظ في هذا المجلد. جرّب مجلدًا آخر أو وحدة تخزين أخرى. قد تحتاج وحدة NTFS إلى التهيئة بنظام exFAT."</string>
     <string name="iptv_drive_folder_access_title">"السماح بالوصول إلى وحدات التخزين"</string>
-    <string name="iptv_drive_folder_access_message">"للحفظ في أي مجلد على وحدة تخزين، يحتاج Android إلى تشغيل \"الوصول إلى جميع الملفات\" لهذا التطبيق. في الشاشة التالية شغّل \"السماح بإدارة كل الملفات\" لتطبيق Nuvio + IPTV، ثم اضغط رجوع. لا يستخدمه التطبيق إلا لمجلدات التسجيل التي تختارها."</string>
+    <string name="iptv_drive_folder_access_message">"للحفظ في أي مجلد على وحدة تخزين، يحتاج Android إلى تشغيل \"الوصول إلى جميع الملفات\" لهذا التطبيق. في الشاشة التالية شغّل \"السماح بإدارة كل الملفات\" لتطبيق Rooster TV، ثم اضغط رجوع. لا يستخدمه التطبيق إلا لمجلدات التسجيل التي تختارها."</string>
     <string name="iptv_drive_folder_access_open">"فتح الإعدادات"</string>
     <string name="iptv_drive_folder_access_missing">"لا يحتوي هذا الجهاز على شاشة \"الوصول إلى جميع الملفات\"، لذا لا يمكن اختيار مجلد على وحدة تخزين هنا."</string>
     <string name="iptv_drive_folder_unsupported">"يتطلب اختيار مجلد على وحدة تخزين Android 11 أو أحدث. على هذا الجهاز يمكن حفظ التسجيلات على وحدة تخزين من القائمة عندما يمنح Android التطبيق مجلدًا عليها."</string>

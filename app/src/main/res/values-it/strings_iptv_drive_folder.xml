@@ -10,11 +10,11 @@
     <string name="iptv_drive_folder_here">"Cartella: %1$s"</string>
     <string name="iptv_drive_folder_save_here">"✓  Salva le registrazioni qui"</string>
     <string name="iptv_drive_folder_make">"＋  Nuova cartella “%1$s”"</string>
-    <string name="iptv_drive_folder_default_name">"Registrazioni Nuvio"</string>
+    <string name="iptv_drive_folder_default_name">"Registrazioni Rooster TV"</string>
     <string name="iptv_drive_folder_up">"‹  Indietro"</string>
     <string name="iptv_drive_folder_cant_write">"Questo box non permette all’app di salvare in questa cartella. Prova un’altra cartella o un’altra unità. Un’unità NTFS potrebbe dover essere formattata in exFAT."</string>
     <string name="iptv_drive_folder_access_title">"Consenti l’accesso alle unità"</string>
-    <string name="iptv_drive_folder_access_message">"Per salvare in qualsiasi cartella di un’unità, Android deve attivare “Accesso a tutti i file” per questa app. Nella schermata successiva attiva “Consenti l’accesso per gestire tutti i file” per Nuvio + IPTV, poi premi Indietro. L’app lo usa solo per le cartelle di registrazione che scegli."</string>
+    <string name="iptv_drive_folder_access_message">"Per salvare in qualsiasi cartella di un’unità, Android deve attivare “Accesso a tutti i file” per questa app. Nella schermata successiva attiva “Consenti l’accesso per gestire tutti i file” per Rooster TV, poi premi Indietro. L’app lo usa solo per le cartelle di registrazione che scegli."</string>
     <string name="iptv_drive_folder_access_open">"Apri impostazioni"</string>
     <string name="iptv_drive_folder_access_missing">"Questo box non ha una schermata “Accesso a tutti i file”, quindi qui non si può scegliere una cartella su un’unità."</string>
     <string name="iptv_drive_folder_unsupported">"Scegliere una cartella su un’unità richiede Android 11 o successivo. Su questo box le registrazioni possono andare su un’unità dell’elenco quando Android dà all’app una cartella su di essa."</string>

@@ -10,11 +10,11 @@
     <string name="iptv_drive_folder_here">"文件夹：%1$s"</string>
     <string name="iptv_drive_folder_save_here">"✓  录制保存到这里"</string>
     <string name="iptv_drive_folder_make">"＋  新建文件夹“%1$s”"</string>
-    <string name="iptv_drive_folder_default_name">"Nuvio 录制"</string>
+    <string name="iptv_drive_folder_default_name">"Rooster TV 录制"</string>
     <string name="iptv_drive_folder_up">"‹  返回"</string>
     <string name="iptv_drive_folder_cant_write">"这台盒子不允许应用保存到此文件夹。请换一个文件夹或驱动器。NTFS 驱动器可能需要格式化为 exFAT。"</string>
     <string name="iptv_drive_folder_access_title">"允许访问驱动器"</string>
-    <string name="iptv_drive_folder_access_message">"要保存到驱动器上的任意文件夹，Android 需要为本应用打开“所有文件访问权限”。在下一个界面为 Nuvio + IPTV 打开“允许管理所有文件”，然后按返回。应用只把它用于你选择的录制文件夹。"</string>
+    <string name="iptv_drive_folder_access_message">"要保存到驱动器上的任意文件夹，Android 需要为本应用打开“所有文件访问权限”。在下一个界面为 Rooster TV 打开“允许管理所有文件”，然后按返回。应用只把它用于你选择的录制文件夹。"</string>
     <string name="iptv_drive_folder_access_open">"打开设置"</string>
     <string name="iptv_drive_folder_access_missing">"这台盒子没有“所有文件访问权限”界面，因此无法在这里选择驱动器上的文件夹。"</string>
     <string name="iptv_drive_folder_unsupported">"选择驱动器上的文件夹需要 Android 11 或更高版本。在这台盒子上，只要 Android 为应用在驱动器上提供了文件夹，录制就能保存到列表中的驱动器。"</string>

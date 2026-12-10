@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"スマホでバックアップ・復元"</string>
     <string name="iptv_backup_with_phone_description">"コードを読み取ってファイルをスマホに保存、または送り返します"</string>
     <string name="iptv_backup_save_on_tv">"このテレビにバックアップを保存"</string>
-    <string name="iptv_backup_save_on_tv_description">"ダウンロード › Nuvio + IPTV に保存されます"</string>
+    <string name="iptv_backup_save_on_tv_description">"ダウンロード › Rooster TV に保存されます"</string>
     <string name="iptv_backup_restore_on_tv">"このテレビから復元"</string>
     <string name="iptv_backup_restore_on_tv_description">"このテレビに保存したバックアップ（新しい順）"</string>
     <string name="iptv_backup_none_on_tv">"このテレビにはまだバックアップがありません。先に保存するか、スマホを使ってください。"</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"このバックアップを復元しますか？"</string>
     <string name="iptv_backup_restore_confirm_message">"%1$sに%2$sで保存。このテレビのLive TV設定が置き換わります。Setup Syncがオンなら他のテレビも変わります。"</string>
     <string name="iptv_backup_restore_confirm_button">"復元"</string>
-    <string name="iptv_backup_not_a_backup">"Nuvio + IPTVのバックアップファイル（.nptv）ではありません。"</string>
+    <string name="iptv_backup_not_a_backup">"Rooster TVのバックアップファイル（.nptv）ではありません。"</string>
     <string name="iptv_backup_private_note">"バックアップファイルにはプレイリストのログイン情報が含まれます。他人に渡さないでください。"</string>
     <string name="iptv_backup_phone_steps">"1. スマホをこのテレビと同じWi-Fiにつなぎます。\n2. スマホのカメラでコードを読み取ります。\n3. バックアップを保存するか、送るバックアップファイルを選びます。"</string>
     <string name="iptv_backup_phone_check_tv">"送信しました。テレビで「復元」を選ぶと完了します。"</string>
-    <string name="iptv_backup_phone_title">"Nuvio + IPTV バックアップ"</string>
+    <string name="iptv_backup_phone_title">"Rooster TV バックアップ"</string>
     <string name="iptv_backup_phone_save_heading">"バックアップを保存"</string>
     <string name="iptv_backup_phone_save_text">"このテレビのLive TV設定を.nptvファイルとしてスマホに保存します。"</string>
     <string name="iptv_backup_phone_save_button">"バックアップファイルを保存"</string>

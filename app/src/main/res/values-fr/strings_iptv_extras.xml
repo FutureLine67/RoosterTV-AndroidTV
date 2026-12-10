@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"Sauvegarder ou restaurer avec votre téléphone"</string>
     <string name="iptv_backup_with_phone_description">"Scannez un code pour enregistrer le fichier sur votre téléphone ou en renvoyer un"</string>
     <string name="iptv_backup_save_on_tv">"Enregistrer une sauvegarde sur ce téléviseur"</string>
-    <string name="iptv_backup_save_on_tv_description">"Enregistrée dans Téléchargements › Nuvio + IPTV"</string>
+    <string name="iptv_backup_save_on_tv_description">"Enregistrée dans Téléchargements › Rooster TV"</string>
     <string name="iptv_backup_restore_on_tv">"Restaurer depuis ce téléviseur"</string>
     <string name="iptv_backup_restore_on_tv_description">"Sauvegardes enregistrées sur ce téléviseur, la plus récente d'abord"</string>
     <string name="iptv_backup_none_on_tv">"Aucune sauvegarde sur ce téléviseur pour l'instant. Enregistrez-en une d'abord ou utilisez votre téléphone."</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"Restaurer cette sauvegarde ?"</string>
     <string name="iptv_backup_restore_confirm_message">"Enregistrée le %1$s sur %2$s. Elle remplace la configuration Live TV de ce téléviseur. Avec Setup Sync, vos autres téléviseurs changent aussi."</string>
     <string name="iptv_backup_restore_confirm_button">"Restaurer"</string>
-    <string name="iptv_backup_not_a_backup">"Ce n'est pas un fichier de sauvegarde Nuvio + IPTV (.nptv)."</string>
+    <string name="iptv_backup_not_a_backup">"Ce n'est pas un fichier de sauvegarde Rooster TV (.nptv)."</string>
     <string name="iptv_backup_private_note">"Le fichier de sauvegarde contient les identifiants de vos playlists. Gardez-le privé."</string>
     <string name="iptv_backup_phone_steps">"1. Connectez votre téléphone au même Wi-Fi que ce téléviseur.\n2. Scannez le code avec l'appareil photo du téléphone.\n3. Enregistrez la sauvegarde ou choisissez un fichier de sauvegarde à envoyer ici."</string>
     <string name="iptv_backup_phone_check_tv">"Envoyé. Choisissez Restaurer sur votre téléviseur pour terminer."</string>
-    <string name="iptv_backup_phone_title">"Sauvegarde Nuvio + IPTV"</string>
+    <string name="iptv_backup_phone_title">"Sauvegarde Rooster TV"</string>
     <string name="iptv_backup_phone_save_heading">"Enregistrer une sauvegarde"</string>
     <string name="iptv_backup_phone_save_text">"Enregistre la configuration Live TV de ce téléviseur sur votre téléphone en fichier .nptv."</string>
     <string name="iptv_backup_phone_save_button">"Enregistrer le fichier"</string>

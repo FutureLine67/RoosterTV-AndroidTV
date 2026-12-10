@@ -432,7 +432,7 @@ class StreamAutoPlaySelectorTest {
 
     @Test
     fun `first stream selects a nuvio app link`() {
-        val link = stream(addonName = "AddonA", name = "Open details", externalUrl = "nuvio://tmdb/movie/603")
+        val link = stream(addonName = "AddonA", name = "Open details", externalUrl = "roostertv://tmdb/movie/603")
 
         val selected = StreamAutoPlaySelector.selectAutoPlayStream(
             streams = listOf(link),

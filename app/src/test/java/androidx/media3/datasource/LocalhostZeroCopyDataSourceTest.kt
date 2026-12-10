@@ -196,9 +196,20 @@ class LocalhostZeroCopyDataSourceTest {
         thread {
             try {
                 val client = serverSocket.accept()
+                // Read the request first: closing with an unread request makes Windows reset
+                // the connection, which reaches the client as an IOException instead of the
+                // response code it is meant to report.
+                val input = client.getInputStream()
+                val request = StringBuilder()
+                while (!request.endsWith("\r\n\r\n")) {
+                    val next = input.read()
+                    if (next < 0) break
+                    request.append(next.toChar())
+                }
                 val out = client.getOutputStream()
                 out.write(responseHeaders.toByteArray())
                 out.flush()
+                client.shutdownOutput()
                 client.close()
             } catch (e: Exception) {
                 e.printStackTrace()

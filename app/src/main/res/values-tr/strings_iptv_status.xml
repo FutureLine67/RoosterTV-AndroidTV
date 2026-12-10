@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Canlı TV kurulumun geri yüklendi."</string>
     <string name="iptv_status_sync_saved">"Canlı TV kurulumun kaydedildi."</string>
     <string name="iptv_status_sync_incomplete">"Eşitleme tamamlanamadı. Tekrar denenecek."</string>
-    <string name="iptv_status_sync_sign_in_again">"Eşitlemek için Nuvio’ya tekrar giriş yap."</string>
+    <string name="iptv_status_sync_sign_in_again">"Eşitlemek için Rooster TV’ya tekrar giriş yap."</string>
     <string name="iptv_status_sync_conflict">"Kayıtlı kurulumun başka bir TV’de değişti. Tekrar dene."</string>
     <string name="iptv_status_sync_too_big">"Canlı TV kurulumun buluta kaydedilemeyecek kadar büyük."</string>
     <string name="iptv_status_sync_limit">"Bugün çok fazla kayıt yapıldı. Eşitleme yarın devam eder."</string>

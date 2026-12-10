@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Настройки прямого эфира восстановлены."</string>
     <string name="iptv_status_sync_saved">"Настройки прямого эфира сохранены."</string>
     <string name="iptv_status_sync_incomplete">"Не удалось завершить синхронизацию. Будет повторная попытка."</string>
-    <string name="iptv_status_sync_sign_in_again">"Войдите в Nuvio снова, чтобы синхронизировать."</string>
+    <string name="iptv_status_sync_sign_in_again">"Войдите в Rooster TV снова, чтобы синхронизировать."</string>
     <string name="iptv_status_sync_conflict">"Сохранённые настройки изменились на другом телевизоре. Попробуйте ещё раз."</string>
     <string name="iptv_status_sync_too_big">"Настройки прямого эфира слишком большие для сохранения в облаке."</string>
     <string name="iptv_status_sync_limit">"Сегодня слишком много сохранений. Синхронизация продолжится завтра."</string>

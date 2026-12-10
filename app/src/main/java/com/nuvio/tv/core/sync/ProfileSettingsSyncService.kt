@@ -25,6 +25,7 @@ import com.nuvio.tv.data.remote.supabase.SupabaseProfileSetupCopyResult
 import com.nuvio.tv.data.remote.supabase.SupabaseProfileSettingsBlob
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.repository.MetaRepository
+import com.nuvio.tv.livetv.data.LiveTvPreferences
 import io.github.jan.supabase.postgrest.Postgrest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -67,6 +69,13 @@ private const val FOREGROUND_PULL_DELAY_MS = 2500L
 private const val FOREGROUND_PULL_MIN_INTERVAL_MS = 60_000L
 private const val SETTINGS_SYNC_PLATFORM = "tv"
 private const val PLAYER_SETTINGS_FEATURE = "player_settings"
+private const val LIVE_FEATURE = "live"
+private const val LIVE_VOD_HIDDEN_KEY = "vod_hidden_categories"
+private const val LIVE_FAVORITE_GROUPS_KEY = "favorite_groups"
+private const val LIVE_FAVORITES_KEY = "favorites"
+private const val LIVE_VOD_HIDDEN_SET_KEY = "vod_hidden_categories_set"
+private const val LIVE_FAVORITE_GROUPS_SET_KEY = "favorite_groups_set"
+private const val LIVE_FAVORITES_SET_KEY = "favorites_set"
 
 private val catalogKeysExcludedFromProfileSettingsBlob = setOf(
     "home_catalog_order_keys",
@@ -196,6 +205,14 @@ class ProfileSettingsSyncService @Inject constructor(
     private var applyingRemoteBlob: Boolean = false
 
     @Volatile
+    private var liveTvPreferences: LiveTvPreferences? = null
+
+    @Inject
+    fun attachLiveTvPreferences(preferences: LiveTvPreferences) {
+        liveTvPreferences = preferences
+    }
+
+    @Volatile
     private var skipNextPushSignature: String? = null
     private var foregroundPullJob: Job? = null
     private var lastForegroundPullAtMs: Long = 0L
@@ -252,9 +269,16 @@ class ProfileSettingsSyncService @Inject constructor(
     suspend fun pullCurrentProfileFromRemote(): Result<Boolean> = withContext(Dispatchers.IO) {
         syncMutex.withLock {
             try {
-                val profileId = profileManager.activeProfileId.value
+                var profileId = profileManager.activeProfileId.value
+                val remoteBlob = pullProfileBlobFromRemote(profileId)
+                val remoteProfileId = remoteBlob?.profileId
+                if (remoteProfileId != null && remoteProfileId != profileId) {
+                    if (profileManager.ensureActiveProfile(remoteProfileId)) {
+                        profileId = remoteProfileId
+                    }
+                }
                 val inheritedPluginSettingsApplied = pullInheritedPluginSettings(profileId)
-                val blob = pullProfileFromRemote(profileId)
+                val blob = remoteBlob?.settingsJson
                 lastForegroundPullAtMs = SystemClock.elapsedRealtime()
                 if (blob == null) {
                     Log.d(TAG, "No remote profile settings blob for profile $profileId; keeping local settings")
@@ -265,7 +289,14 @@ class ProfileSettingsSyncService @Inject constructor(
                     ?: return@withLock Result.success(inheritedPluginSettingsApplied)
                 val remoteSignature = buildSettingsSignature(featuresJson)
                 val localSignature = buildSettingsSignature(profileId)
-                if (remoteSignature == localSignature) {
+                val remoteLive = liveContentFromJson(featuresJson[LIVE_FEATURE] as? JsonObject)
+                val remoteLiveSignature = remoteLive?.let(::liveSignature).orEmpty()
+                val localLiveSignature = if (remoteLive != null) {
+                    liveLocalSignature(profileId, remoteLive)
+                } else {
+                    ""
+                }
+                if (remoteSignature == localSignature && remoteLiveSignature == localLiveSignature) {
                     Log.d(TAG, "Remote profile settings already match local for profile $profileId")
                     return@withLock Result.success(inheritedPluginSettingsApplied)
                 }
@@ -431,7 +462,10 @@ class ProfileSettingsSyncService @Inject constructor(
         }
     }
 
-    private suspend fun pullProfileFromRemote(profileId: Int): JsonObject? {
+    private suspend fun pullProfileFromRemote(profileId: Int): JsonObject? =
+        pullProfileBlobFromRemote(profileId)?.settingsJson
+
+    private suspend fun pullProfileBlobFromRemote(profileId: Int): SupabaseProfileSettingsBlob? {
         val params = buildJsonObject {
             put("p_profile_id", profileId)
             put("p_platform", SETTINGS_SYNC_PLATFORM)
@@ -439,7 +473,7 @@ class ProfileSettingsSyncService @Inject constructor(
         val response = withJwtRefreshRetry {
             postgrest.rpc("sync_pull_profile_settings_blob", params)
         }
-        return response.decodeList<SupabaseProfileSettingsBlob>().firstOrNull()?.settingsJson
+        return response.decodeList<SupabaseProfileSettingsBlob>().firstOrNull()
     }
 
     private suspend fun applySettingsBlob(
@@ -450,9 +484,128 @@ class ProfileSettingsSyncService @Inject constructor(
     ) {
         val isActiveProfile = profileManager.activeProfileId.value == profileId
         importSettingsBlob(profileId, featuresJson,matchSource)
+        applyLiveContentSettings(profileId, featuresJson)
         if (isActiveProfile) {
             skipNextPushSignature = signature
         }
+    }
+
+    private data class LiveContent(
+        val favorites: List<String>? = null,
+        val favoriteGroups: Set<String>? = null,
+        val vodHiddenCategories: Set<String>? = null
+    )
+
+    private fun decodeLiveStringValues(element: JsonElement?): List<String>? {
+        if (element == null || element is JsonNull) return null
+        if (element is JsonArray) {
+            return element.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        }
+        val encoded = element as? JsonObject ?: return null
+        val type = (encoded["type"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val value = encoded["value"] ?: return null
+        return when (type) {
+            "string_set" -> (value as? JsonArray)?.mapNotNull {
+                (it as? JsonPrimitive)?.contentOrNull
+            }
+            "string" -> {
+                val raw = (value as? JsonPrimitive)?.contentOrNull ?: return null
+                if (raw.isBlank()) {
+                    emptyList()
+                } else {
+                    (runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonArray)
+                        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun liveContentFromJson(feature: JsonObject?): LiveContent? {
+        if (feature == null) return null
+        fun liveList(key: String, setKey: String): List<String>? {
+            val values = decodeLiveStringValues(feature[key])?.distinct()
+            // An empty list without the portal's explicit-set marker is the profile's
+            // untouched default; keep favorites added on the TV instead of clearing them.
+            if (values.isNullOrEmpty() && !liveFlag(feature, setKey)) return null
+            return values
+        }
+        val favorites = liveList(LIVE_FAVORITES_KEY, LIVE_FAVORITES_SET_KEY)
+        val favoriteGroups = liveList(LIVE_FAVORITE_GROUPS_KEY, LIVE_FAVORITE_GROUPS_SET_KEY)?.toSet()
+        val vodHiddenCategories = liveList(LIVE_VOD_HIDDEN_KEY, LIVE_VOD_HIDDEN_SET_KEY)?.toSet()
+        if (favorites == null && favoriteGroups == null && vodHiddenCategories == null) return null
+        return LiveContent(
+            favorites = favorites,
+            favoriteGroups = favoriteGroups,
+            vodHiddenCategories = vodHiddenCategories
+        )
+    }
+
+    private fun liveFlag(feature: JsonObject, key: String): Boolean {
+        val encoded = feature[key] as? JsonObject ?: return false
+        if ((encoded["type"] as? JsonPrimitive)?.contentOrNull != "boolean") return false
+        return (encoded["value"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() == true
+    }
+
+    private fun liveSignature(content: LiveContent): String = buildList {
+        content.favorites?.let { add("$LIVE_FAVORITES_KEY=${it.joinToString("\u0000")}") }
+        content.favoriteGroups?.let {
+            add("$LIVE_FAVORITE_GROUPS_KEY=${it.sorted().joinToString("\u0000")}")
+        }
+        content.vodHiddenCategories?.let {
+            add("$LIVE_VOD_HIDDEN_KEY=${it.sorted().joinToString("\u0000")}")
+        }
+    }.joinToString("|")
+
+    private suspend fun liveLocalSignature(profileId: Int, remote: LiveContent): String {
+        val preferences = liveTvPreferences ?: return liveSignature(remote)
+        if (profileManager.activeProfileId.value != profileId) return liveSignature(remote)
+        val user = preferences.userState.first()
+        return liveSignature(
+            LiveContent(
+                favorites = remote.favorites?.let { user.favorites },
+                favoriteGroups = remote.favoriteGroups?.let { user.favoriteGroups },
+                vodHiddenCategories = remote.vodHiddenCategories?.let { user.vodHiddenCategories }
+            )
+        )
+    }
+
+    private suspend fun applyLiveContentSettings(profileId: Int, featuresJson: JsonObject) {
+        val feature = featuresJson[LIVE_FEATURE] as? JsonObject ?: return
+        if (profileManager.activeProfileId.value != profileId) return
+        val preferences = liveTvPreferences ?: return
+        val content = liveContentFromJson(feature) ?: return
+        val current = preferences.userState.first()
+        var changed = false
+
+        content.vodHiddenCategories?.let { target ->
+            val show = current.vodHiddenCategories - target
+            val hide = target - current.vodHiddenCategories
+            if (show.isNotEmpty() || hide.isNotEmpty()) {
+                preferences.updateVodHiddenCategories(show, hide)
+                changed = true
+            }
+        }
+        content.favoriteGroups?.let { target ->
+            if (target != current.favoriteGroups) {
+                preferences.setFavoriteGroups(target)
+                changed = true
+            }
+        }
+        content.favorites?.let { target ->
+            if (target != current.favorites) {
+                preferences.setFavorites(target)
+                changed = true
+            }
+        }
+
+        Log.d(
+            TAG,
+            "Applied live content settings for profile $profileId: " +
+                "hidden=${content.vodHiddenCategories?.size ?: "-"}, " +
+                "groups=${content.favoriteGroups?.size ?: "-"}, " +
+                "favorites=${content.favorites?.size ?: "-"}, changed=$changed"
+        )
     }
 
     private suspend fun pullInheritedPluginSettings(profileId: Int): Boolean {

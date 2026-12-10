@@ -79,6 +79,21 @@ class ProfileManager @Inject constructor(
         }
     }
 
+    suspend fun ensureActiveProfile(id: Int): Boolean {
+        if (id < 1 || id > MAX_PROFILES) return false
+        if (profiles.value.none { it.id == id }) {
+            profileDataStore.upsertProfile(
+                UserProfile(
+                    id = id,
+                    name = context.getString(R.string.profile_default_name, id),
+                    avatarColorHex = "#1E88E5"
+                )
+            )
+        }
+        profileDataStore.setActiveProfile(id)
+        return true
+    }
+
     suspend fun setRememberLastProfileEnabled(enabled: Boolean) {
         profileDataStore.setRememberLastProfileEnabled(enabled)
     }

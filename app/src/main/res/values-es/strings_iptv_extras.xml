@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"Copiar o restaurar con tu teléfono"</string>
     <string name="iptv_backup_with_phone_description">"Escanea un código para guardar el archivo en tu teléfono o enviar uno de vuelta"</string>
     <string name="iptv_backup_save_on_tv">"Guardar una copia en esta TV"</string>
-    <string name="iptv_backup_save_on_tv_description">"Se guarda en Descargas › Nuvio + IPTV"</string>
+    <string name="iptv_backup_save_on_tv_description">"Se guarda en Descargas › Rooster TV"</string>
     <string name="iptv_backup_restore_on_tv">"Restaurar desde esta TV"</string>
     <string name="iptv_backup_restore_on_tv_description">"Copias guardadas en esta TV, la más reciente primero"</string>
     <string name="iptv_backup_none_on_tv">"Aún no hay copias en esta TV. Guarda una primero o usa tu teléfono."</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"¿Restaurar esta copia?"</string>
     <string name="iptv_backup_restore_confirm_message">"Guardada el %1$s en %2$s. Reemplaza la configuración de Live TV de esta TV. Con Setup Sync activado, tus otras TV también cambian."</string>
     <string name="iptv_backup_restore_confirm_button">"Restaurar"</string>
-    <string name="iptv_backup_not_a_backup">"Eso no es un archivo de copia de Nuvio + IPTV (.nptv)."</string>
+    <string name="iptv_backup_not_a_backup">"Eso no es un archivo de copia de Rooster TV (.nptv)."</string>
     <string name="iptv_backup_private_note">"El archivo de copia contiene los accesos de tus listas. Mantenlo en privado."</string>
     <string name="iptv_backup_phone_steps">"1. Conecta tu teléfono a la misma red Wi-Fi que esta TV.\n2. Escanea el código con la cámara del teléfono.\n3. Guarda la copia o elige un archivo de copia para enviarlo aquí."</string>
     <string name="iptv_backup_phone_check_tv">"Enviado. Elige Restaurar en tu TV para terminar."</string>
-    <string name="iptv_backup_phone_title">"Copia de Nuvio + IPTV"</string>
+    <string name="iptv_backup_phone_title">"Copia de Rooster TV"</string>
     <string name="iptv_backup_phone_save_heading">"Guardar una copia"</string>
     <string name="iptv_backup_phone_save_text">"Guarda la configuración de Live TV de esta TV en tu teléfono como archivo .nptv."</string>
     <string name="iptv_backup_phone_save_button">"Guardar archivo de copia"</string>

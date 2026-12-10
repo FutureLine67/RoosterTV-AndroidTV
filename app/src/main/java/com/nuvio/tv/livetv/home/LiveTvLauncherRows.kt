@@ -179,7 +179,7 @@ object LiveTvLauncherRows {
         }
 
         fun channelItem(src: Src): Item {
-            val link = "nuvio://livetv/channel/" + Uri.encode(src.key)
+            val link = "roostertv://livetv/channel/" + Uri.encode(src.key)
             val rec = src.key in recording
             // A game the Sports hub knows is on here: the matchup card.
             gameOnChannel[src.key]?.let { ev ->
@@ -221,7 +221,7 @@ object LiveTvLauncherRows {
                         liveGames.take(MAX_ITEMS).map { ev ->
                             val best = matches[ev.id]?.firstOrNull()?.channel
                             Item(ev.title, listOfNotNull(best?.name, SportsCatalog.league(ev.leagueId)?.name).joinToString("  ·  ").ifBlank { null },
-                                gameSpec(ev, best?.logo, best?.name), "nuvio://livetv/game/" + Uri.encode(ev.id), "g:" + ev.id)
+                                gameSpec(ev, best?.logo, best?.name), "roostertv://livetv/game/" + Uri.encode(ev.id), "g:" + ev.id)
                         }
                     }
                     // Scores not loaded (an update while the app isn't open): leave the row as it
@@ -289,7 +289,7 @@ object LiveTvLauncherRows {
         if (channelId < 0) {
             val channel = PreviewChannel.Builder()
                 .setDisplayName(title(row))
-                .setAppLinkIntentUri(Uri.parse("nuvio://livetv"))
+                .setAppLinkIntentUri(Uri.parse("roostertv://livetv"))
                 .setLogo(appLogo(context))
                 .build()
             channelId = runCatching { helper.publishChannel(channel) }
@@ -379,8 +379,8 @@ object LiveTvLauncherRows {
     }
 
     /**
-     * Opens what a launcher item points at: nuvio://livetv (the guide), nuvio://livetv/channel/<key>
-     * (plays that channel full screen) or nuvio://livetv/game/<event id> (the best channel for
+     * Opens what a launcher item points at: roostertv://livetv (the guide), roostertv://livetv/channel/<key>
+     * (plays that channel full screen) or roostertv://livetv/game/<event id> (the best channel for
      * that game, or its page in Sports if no channel is known yet).
      */
     suspend fun open(context: Context, navController: NavController, url: String) {

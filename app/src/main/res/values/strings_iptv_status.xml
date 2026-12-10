@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Restored your Live TV setup."</string>
     <string name="iptv_status_sync_saved">"Your Live TV setup is saved."</string>
     <string name="iptv_status_sync_incomplete">"Couldn\'t finish syncing. Will try again."</string>
-    <string name="iptv_status_sync_sign_in_again">"Sign in to Nuvio again to sync."</string>
+    <string name="iptv_status_sync_sign_in_again">"Sign in to Rooster TV again to sync."</string>
     <string name="iptv_status_sync_conflict">"Your saved setup changed on another TV. Try again."</string>
     <string name="iptv_status_sync_too_big">"Your Live TV setup is too big to save to the cloud."</string>
     <string name="iptv_status_sync_limit">"Too many saves today. Syncing continues tomorrow."</string>

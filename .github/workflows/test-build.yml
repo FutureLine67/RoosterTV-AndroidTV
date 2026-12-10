@@ -1,0 +1,51 @@
+name: RoosterTV AndroidTV test build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vpn-android/native/go.mod
+          cache: false
+      - name: Build test APK
+        env:
+          BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
+        run: |
+          set -euo pipefail
+          sdkmanager "cmake;3.22.1"
+          printf '%s\n' 'NUVIO_SUPABASE_URL=https://roostertv-api.nolanslab.cc' \
+            "NUVIO_SUPABASE_ANON_KEY=$BACKEND_KEY" \
+            'TV_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/tv-login' \
+            'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/link' > local.properties
+          cp local.properties local.dev.properties
+          chmod +x gradlew
+          sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8/; s/^kotlin\.daemon\.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx2g/' gradle.properties
+          ./gradlew :app:assembleFullDebug -PlivetvTestBuild=true --no-daemon --max-workers=2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoosterTV-AndroidTV-test
+          path: app/build/outputs/apk/full/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

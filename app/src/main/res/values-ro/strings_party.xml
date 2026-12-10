@@ -5,7 +5,7 @@
     <string name="party_start_title">Vizionează împreună</string>
     <string name="party_start_description">Invită-ți prietenii. Fiecare redă din propriile surse și rămâne sincronizat.</string>
     <string name="party_start_action">Pornește un Watch Party</string>
-    <string name="party_sign_in_required">Conectează-te la contul tău Nuvio pentru a folosi Watch Party.</string>
+    <string name="party_sign_in_required">Conectează-te la contul tău Rooster TV pentru a folosi Watch Party.</string>
     <string name="party_unavailable">Watch Party nu este disponibil momentan.</string>
     <string name="party_experimental">Watch Party este experimental și s-ar putea să nu funcționeze conform așteptărilor.</string>
     <string name="party_code_label">Cod Watch Party</string>
@@ -73,7 +73,7 @@
     <string name="party_share_unavailable">Acest stream nu poate fi partajat.</string>
     <string name="party_shared_by">Partajat de %1$s</string>
     <string name="party_invite_scan">Scanează cu telefonul pentru a intra</string>
-    <string name="party_invite_share">Sau trimite codul. Prietenii îl pot introduce în Watch Party din orice aplicație Nuvio.</string>
+    <string name="party_invite_share">Sau trimite codul. Prietenii îl pot introduce în Watch Party din orice aplicație Rooster TV.</string>
     <string name="party_invite_qr">Cod QR de invitație Watch Party</string>
     <string name="party_phone_chat_note">Deschide Watch Party pe telefon cu acest profil pentru a folosi chatul.</string>
 </resources>

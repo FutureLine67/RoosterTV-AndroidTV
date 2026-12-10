@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Nastavení Live TV obnoveno."</string>
     <string name="iptv_status_sync_saved">"Nastavení Live TV je uloženo."</string>
     <string name="iptv_status_sync_incomplete">"Synchronizaci se nepodařilo dokončit. Zkusí se to znovu."</string>
-    <string name="iptv_status_sync_sign_in_again">"Pro synchronizaci se znovu přihlaste do Nuvio."</string>
+    <string name="iptv_status_sync_sign_in_again">"Pro synchronizaci se znovu přihlaste do Rooster TV."</string>
     <string name="iptv_status_sync_conflict">"Uložené nastavení se změnilo na jiné TV. Zkuste to znovu."</string>
     <string name="iptv_status_sync_too_big">"Nastavení Live TV je příliš velké na uložení do cloudu."</string>
     <string name="iptv_status_sync_limit">"Dnes příliš mnoho uložení. Synchronizace bude pokračovat zítra."</string>

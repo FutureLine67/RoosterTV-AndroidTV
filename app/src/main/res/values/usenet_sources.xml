@@ -3,7 +3,7 @@
     <string name="usenet_sources_title">Built-in Usenet sources</string>
     <string name="usenet_builtin_enabled">Search built-in indexers</string>
     <string name="usenet_builtin_description">Find NZBs and play them directly with your providers. Credentials stay on this device, in this profile.</string>
-    <string name="usenet_notice_body">Nuvio connects to your indexers and Usenet providers directly from this device, with your own accounts. Nothing goes through a Nuvio or shared server.\n\n• Your indexers and providers see this device\'s IP address, like any other app you use at home.\n• API keys and logins stay on this device, in this profile.\n• Every search uses API hits on each enabled indexer. For indexers with low limits, give them a lower priority and turn on Search lower priorities only as fallback.\n• Each indexer and provider still applies its own rules and limits.</string>
+    <string name="usenet_notice_body">Rooster TV connects to your indexers and Usenet providers directly from this device, with your own accounts. Nothing goes through a Rooster TV or shared server.\n\n• Your indexers and providers see this device\'s IP address, like any other app you use at home.\n• API keys and logins stay on this device, in this profile.\n• Every search uses API hits on each enabled indexer. For indexers with low limits, give them a lower priority and turn on Search lower priorities only as fallback.\n• Each indexer and provider still applies its own rules and limits.</string>
     <string name="usenet_notice_turn_on">Turn on</string>
     <string name="usenet_add_provider">Add NNTP provider</string>
     <string name="usenet_add_indexer">Add Newznab indexer</string>
@@ -133,9 +133,9 @@
     <string name="usenet_sources_save_error">Could not load or save Usenet sources. Check device storage and try again.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">Search/API User-Agent</string>
-    <string name="usenet_search_user_agent_description">How Nuvio names itself for indexer searches, capability checks and connection tests. Change it only if an indexer asks for a different one.</string>
+    <string name="usenet_search_user_agent_description">How Rooster TV names itself for indexer searches, capability checks and connection tests. Change it only if an indexer asks for a different one.</string>
     <string name="usenet_download_user_agent">NZB download User-Agent</string>
-    <string name="usenet_download_user_agent_description">How Nuvio names itself when downloading NZBs (grabs). An addon’s own User-Agent takes precedence. Change it only if an indexer asks for a different one.</string>
+    <string name="usenet_download_user_agent_description">How Rooster TV names itself when downloading NZBs (grabs). An addon’s own User-Agent takes precedence. Change it only if an indexer asks for a different one.</string>
     <string name="usenet_user_agent_default">%1$s (default)</string>
     <string name="usenet_user_agent_invalid">Use plain text on one line, up to 256 characters.</string>
     <string name="usenet_user_agent_reset">Reset to default</string>

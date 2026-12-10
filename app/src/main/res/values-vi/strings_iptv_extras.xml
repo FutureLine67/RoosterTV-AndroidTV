@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"Sao lưu hoặc khôi phục bằng điện thoại"</string>
     <string name="iptv_backup_with_phone_description">"Quét mã để lưu tệp vào điện thoại hoặc gửi tệp trở lại"</string>
     <string name="iptv_backup_save_on_tv">"Lưu bản sao lưu trên TV này"</string>
-    <string name="iptv_backup_save_on_tv_description">"Lưu trong Tải xuống › Nuvio + IPTV"</string>
+    <string name="iptv_backup_save_on_tv_description">"Lưu trong Tải xuống › Rooster TV"</string>
     <string name="iptv_backup_restore_on_tv">"Khôi phục từ TV này"</string>
     <string name="iptv_backup_restore_on_tv_description">"Các bản sao lưu trên TV này, mới nhất trước"</string>
     <string name="iptv_backup_none_on_tv">"Chưa có bản sao lưu nào trên TV này. Hãy lưu một bản trước hoặc dùng điện thoại."</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"Khôi phục bản sao lưu này?"</string>
     <string name="iptv_backup_restore_confirm_message">"Lưu lúc %1$s trên %2$s. Bản này sẽ thay thế thiết lập Live TV của TV này. Khi bật Setup Sync, các TV khác cũng thay đổi."</string>
     <string name="iptv_backup_restore_confirm_button">"Khôi phục"</string>
-    <string name="iptv_backup_not_a_backup">"Đây không phải tệp sao lưu Nuvio + IPTV (.nptv)."</string>
+    <string name="iptv_backup_not_a_backup">"Đây không phải tệp sao lưu Rooster TV (.nptv)."</string>
     <string name="iptv_backup_private_note">"Tệp sao lưu chứa thông tin đăng nhập danh sách phát. Hãy giữ kín."</string>
     <string name="iptv_backup_phone_steps">"1. Kết nối điện thoại cùng Wi-Fi với TV này.\n2. Quét mã bằng camera điện thoại.\n3. Lưu bản sao lưu, hoặc chọn tệp sao lưu để gửi tới đây."</string>
     <string name="iptv_backup_phone_check_tv">"Đã gửi. Chọn Khôi phục trên TV để hoàn tất."</string>
-    <string name="iptv_backup_phone_title">"Sao lưu Nuvio + IPTV"</string>
+    <string name="iptv_backup_phone_title">"Sao lưu Rooster TV"</string>
     <string name="iptv_backup_phone_save_heading">"Lưu bản sao lưu"</string>
     <string name="iptv_backup_phone_save_text">"Lưu thiết lập Live TV của TV này vào điện thoại dưới dạng tệp .nptv."</string>
     <string name="iptv_backup_phone_save_button">"Lưu tệp sao lưu"</string>

@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Deine Live-TV-Einrichtung wurde wiederhergestellt."</string>
     <string name="iptv_status_sync_saved">"Deine Live-TV-Einrichtung ist gespeichert."</string>
     <string name="iptv_status_sync_incomplete">"Synchronisierung nicht abgeschlossen. Wird erneut versucht."</string>
-    <string name="iptv_status_sync_sign_in_again">"Melde dich erneut bei Nuvio an, um zu synchronisieren."</string>
+    <string name="iptv_status_sync_sign_in_again">"Melde dich erneut bei Rooster TV an, um zu synchronisieren."</string>
     <string name="iptv_status_sync_conflict">"Deine gespeicherte Einrichtung wurde auf einem anderen Fernseher geändert. Versuche es erneut."</string>
     <string name="iptv_status_sync_too_big">"Deine Live-TV-Einrichtung ist zu groß, um sie in der Cloud zu speichern."</string>
     <string name="iptv_status_sync_limit">"Heute zu oft gespeichert. Die Synchronisierung geht morgen weiter."</string>

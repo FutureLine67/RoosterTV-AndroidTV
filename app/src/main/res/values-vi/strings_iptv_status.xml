@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Đã khôi phục thiết lập Live TV."</string>
     <string name="iptv_status_sync_saved">"Đã lưu thiết lập Live TV."</string>
     <string name="iptv_status_sync_incomplete">"Không hoàn tất được đồng bộ. Sẽ thử lại."</string>
-    <string name="iptv_status_sync_sign_in_again">"Hãy đăng nhập lại Nuvio để đồng bộ."</string>
+    <string name="iptv_status_sync_sign_in_again">"Hãy đăng nhập lại Rooster TV để đồng bộ."</string>
     <string name="iptv_status_sync_conflict">"Thiết lập đã lưu đã thay đổi trên TV khác. Hãy thử lại."</string>
     <string name="iptv_status_sync_too_big">"Thiết lập Live TV quá lớn để lưu lên đám mây."</string>
     <string name="iptv_status_sync_limit">"Hôm nay đã lưu quá nhiều lần. Đồng bộ sẽ tiếp tục vào ngày mai."</string>

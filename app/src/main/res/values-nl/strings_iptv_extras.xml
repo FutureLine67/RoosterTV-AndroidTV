@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"Back-up maken of terugzetten met je telefoon"</string>
     <string name="iptv_backup_with_phone_description">"Scan een code om het bestand op je telefoon op te slaan of er een terug te sturen"</string>
     <string name="iptv_backup_save_on_tv">"Back-up op deze tv opslaan"</string>
-    <string name="iptv_backup_save_on_tv_description">"Opgeslagen in Downloads › Nuvio + IPTV"</string>
+    <string name="iptv_backup_save_on_tv_description">"Opgeslagen in Downloads › Rooster TV"</string>
     <string name="iptv_backup_restore_on_tv">"Terugzetten vanaf deze tv"</string>
     <string name="iptv_backup_restore_on_tv_description">"Back-ups op deze tv, nieuwste eerst"</string>
     <string name="iptv_backup_none_on_tv">"Nog geen back-ups op deze tv. Sla er eerst een op of gebruik je telefoon."</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"Deze back-up terugzetten?"</string>
     <string name="iptv_backup_restore_confirm_message">"Opgeslagen op %1$s op %2$s. Hij vervangt de Live TV-instellingen van deze tv. Met Setup Sync aan veranderen je andere tv's ook."</string>
     <string name="iptv_backup_restore_confirm_button">"Terugzetten"</string>
-    <string name="iptv_backup_not_a_backup">"Dat is geen Nuvio + IPTV-back-upbestand (.nptv)."</string>
+    <string name="iptv_backup_not_a_backup">"Dat is geen Rooster TV-back-upbestand (.nptv)."</string>
     <string name="iptv_backup_private_note">"Het back-upbestand bevat je playlistlogins. Houd het privé."</string>
     <string name="iptv_backup_phone_steps">"1. Zet je telefoon op hetzelfde wifi als deze tv.\n2. Scan de code met de camera van je telefoon.\n3. Sla de back-up op of kies een back-upbestand om hierheen te sturen."</string>
     <string name="iptv_backup_phone_check_tv">"Verstuurd. Kies Terugzetten op je tv om af te ronden."</string>
-    <string name="iptv_backup_phone_title">"Nuvio + IPTV-back-up"</string>
+    <string name="iptv_backup_phone_title">"Rooster TV-back-up"</string>
     <string name="iptv_backup_phone_save_heading">"Back-up opslaan"</string>
     <string name="iptv_backup_phone_save_text">"Slaat de Live TV-instellingen van deze tv op je telefoon op als .nptv-bestand."</string>
     <string name="iptv_backup_phone_save_button">"Back-upbestand opslaan"</string>

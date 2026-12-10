@@ -10,11 +10,11 @@
     <string name="iptv_drive_folder_here">"Thư mục: %1$s"</string>
     <string name="iptv_drive_folder_save_here">"✓  Lưu bản ghi ở đây"</string>
     <string name="iptv_drive_folder_make">"＋  Thư mục mới \"%1$s\""</string>
-    <string name="iptv_drive_folder_default_name">"Bản ghi Nuvio"</string>
+    <string name="iptv_drive_folder_default_name">"Bản ghi Rooster TV"</string>
     <string name="iptv_drive_folder_up">"‹  Quay lại"</string>
     <string name="iptv_drive_folder_cant_write">"Hộp này không cho ứng dụng lưu vào thư mục này. Hãy thử thư mục khác hoặc ổ khác. Ổ NTFS có thể cần định dạng lại thành exFAT."</string>
     <string name="iptv_drive_folder_access_title">"Cho phép truy cập ổ đĩa"</string>
-    <string name="iptv_drive_folder_access_message">"Để lưu vào bất kỳ thư mục nào trên ổ, Android cần bật \"Quyền truy cập mọi tệp\" cho ứng dụng này. Ở màn hình tiếp theo, bật \"Cho phép quyền quản lý tất cả các tệp\" cho Nuvio + IPTV, rồi nhấn Quay lại. Ứng dụng chỉ dùng quyền này cho các thư mục ghi bạn chọn."</string>
+    <string name="iptv_drive_folder_access_message">"Để lưu vào bất kỳ thư mục nào trên ổ, Android cần bật \"Quyền truy cập mọi tệp\" cho ứng dụng này. Ở màn hình tiếp theo, bật \"Cho phép quyền quản lý tất cả các tệp\" cho Rooster TV, rồi nhấn Quay lại. Ứng dụng chỉ dùng quyền này cho các thư mục ghi bạn chọn."</string>
     <string name="iptv_drive_folder_access_open">"Mở Cài đặt"</string>
     <string name="iptv_drive_folder_access_missing">"Hộp này không có màn hình \"Quyền truy cập mọi tệp\", nên không thể chọn thư mục trên ổ ở đây."</string>
     <string name="iptv_drive_folder_unsupported">"Chọn thư mục trên ổ cần Android 11 trở lên. Trên hộp này, bản ghi có thể lưu vào ổ trong danh sách khi Android cấp cho ứng dụng một thư mục trên đó."</string>

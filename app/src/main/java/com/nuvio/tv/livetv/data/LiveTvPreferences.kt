@@ -1966,6 +1966,14 @@ class LiveTvPreferences @Inject internal constructor(
         }
     }
 
+    /** Replaces this profile's favorite groups (used by the TV content settings sync). */
+    suspend fun setFavoriteGroups(groups: Set<String>) {
+        store.edit { p ->
+            if (groups.isEmpty()) p.remove(my(Keys.favoriteGroups))
+            else p[my(Keys.favoriteGroups)] = groups
+        }
+    }
+
     suspend fun clearHiddenGroups() {
         store.edit { it[my(Keys.hiddenGroups)] = emptySet() }
     }
@@ -1974,6 +1982,13 @@ class LiveTvPreferences @Inject internal constructor(
         store.edit { p ->
             val cur = decodeStringList(p[my(Keys.favorites)])
             p[my(Keys.favorites)] = encodeStringList(if (key in cur) cur - key else cur + key)
+        }
+    }
+
+    /** Replaces this profile's favorite channel list in the given order. */
+    suspend fun setFavorites(keys: List<String>) {
+        store.edit { p ->
+            p[my(Keys.favorites)] = encodeStringList(keys.distinct())
         }
     }
 

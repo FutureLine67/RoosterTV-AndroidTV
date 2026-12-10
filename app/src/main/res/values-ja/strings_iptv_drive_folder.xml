@@ -10,11 +10,11 @@
     <string name="iptv_drive_folder_here">"フォルダ: %1$s"</string>
     <string name="iptv_drive_folder_save_here">"✓  ここに録画を保存"</string>
     <string name="iptv_drive_folder_make">"＋  新しいフォルダ「%1$s」"</string>
-    <string name="iptv_drive_folder_default_name">"Nuvio 録画"</string>
+    <string name="iptv_drive_folder_default_name">"Rooster TV 録画"</string>
     <string name="iptv_drive_folder_up">"‹  戻る"</string>
     <string name="iptv_drive_folder_cant_write">"この端末ではこのフォルダに保存できません。別のフォルダか別のドライブを試してください。NTFS のドライブは exFAT でのフォーマットが必要な場合があります。"</string>
     <string name="iptv_drive_folder_access_title">"ドライブへのアクセスを許可"</string>
-    <string name="iptv_drive_folder_access_message">"ドライブ上の任意のフォルダに保存するには、このアプリの「全ファイルへのアクセス」を Android でオンにする必要があります。次の画面で Nuvio + IPTV の「すべてのファイルの管理を許可」をオンにして、戻るを押してください。アプリは選んだ録画フォルダにだけ使います。"</string>
+    <string name="iptv_drive_folder_access_message">"ドライブ上の任意のフォルダに保存するには、このアプリの「全ファイルへのアクセス」を Android でオンにする必要があります。次の画面で Rooster TV の「すべてのファイルの管理を許可」をオンにして、戻るを押してください。アプリは選んだ録画フォルダにだけ使います。"</string>
     <string name="iptv_drive_folder_access_open">"設定を開く"</string>
     <string name="iptv_drive_folder_access_missing">"この端末には「全ファイルへのアクセス」の画面がないため、ここではドライブ上のフォルダを選べません。"</string>
     <string name="iptv_drive_folder_unsupported">"ドライブ上のフォルダを選ぶには Android 11 以降が必要です。この端末では、Android がアプリにフォルダを割り当てたドライブなら、リストから録画先にできます。"</string>

@@ -55,7 +55,7 @@
     <string name="iptv_status_sync_restored">"Penyiapan Live TV dipulihkan."</string>
     <string name="iptv_status_sync_saved">"Penyiapan Live TV Anda tersimpan."</string>
     <string name="iptv_status_sync_incomplete">"Tidak dapat menyelesaikan sinkronisasi. Akan dicoba lagi."</string>
-    <string name="iptv_status_sync_sign_in_again">"Masuk ke Nuvio lagi untuk menyinkronkan."</string>
+    <string name="iptv_status_sync_sign_in_again">"Masuk ke Rooster TV lagi untuk menyinkronkan."</string>
     <string name="iptv_status_sync_conflict">"Penyiapan tersimpan berubah di TV lain. Coba lagi."</string>
     <string name="iptv_status_sync_too_big">"Penyiapan Live TV Anda terlalu besar untuk disimpan ke cloud."</string>
     <string name="iptv_status_sync_limit">"Terlalu banyak penyimpanan hari ini. Sinkronisasi berlanjut besok."</string>

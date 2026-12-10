@@ -110,7 +110,7 @@ class UpdateJobService : JobService() {
         val update = entryPoint.updateRepository().getLatestUpdate(channel).getOrThrow()
         playbackPolicy.checkpoint()
         preferences.setLastCheckAtMs(System.currentTimeMillis())
-        if (!VersionUtils.isRemoteNewer(update.tag, BuildConfig.VERSION_NAME)) return
+        if (compareInstalledTvRelease(update.tag) <= 0) return
         if (update.tag == preferences.ignoredTag.first()) return
 
         playbackPolicy.checkpoint()

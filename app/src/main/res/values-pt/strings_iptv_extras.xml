@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"Backup ou restauração pelo celular"</string>
     <string name="iptv_backup_with_phone_description">"Escaneie um código para salvar o arquivo no celular ou enviar um de volta"</string>
     <string name="iptv_backup_save_on_tv">"Salvar um backup nesta TV"</string>
-    <string name="iptv_backup_save_on_tv_description">"Salvo em Downloads › Nuvio + IPTV"</string>
+    <string name="iptv_backup_save_on_tv_description">"Salvo em Downloads › Rooster TV"</string>
     <string name="iptv_backup_restore_on_tv">"Restaurar desta TV"</string>
     <string name="iptv_backup_restore_on_tv_description">"Backups salvos nesta TV, o mais recente primeiro"</string>
     <string name="iptv_backup_none_on_tv">"Ainda não há backups nesta TV. Salve um primeiro ou use o celular."</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"Restaurar este backup?"</string>
     <string name="iptv_backup_restore_confirm_message">"Salvo em %1$s no %2$s. Ele substitui a configuração do Live TV desta TV. Com o Setup Sync ligado, suas outras TVs também mudam."</string>
     <string name="iptv_backup_restore_confirm_button">"Restaurar"</string>
-    <string name="iptv_backup_not_a_backup">"Isso não é um arquivo de backup do Nuvio + IPTV (.nptv)."</string>
+    <string name="iptv_backup_not_a_backup">"Isso não é um arquivo de backup do Rooster TV (.nptv)."</string>
     <string name="iptv_backup_private_note">"O arquivo de backup contém os logins das suas playlists. Mantenha-o privado."</string>
     <string name="iptv_backup_phone_steps">"1. Conecte o celular ao mesmo Wi-Fi desta TV.\n2. Escaneie o código com a câmera do celular.\n3. Salve o backup ou escolha um arquivo de backup para enviar para cá."</string>
     <string name="iptv_backup_phone_check_tv">"Enviado. Escolha Restaurar na TV para concluir."</string>
-    <string name="iptv_backup_phone_title">"Backup do Nuvio + IPTV"</string>
+    <string name="iptv_backup_phone_title">"Backup do Rooster TV"</string>
     <string name="iptv_backup_phone_save_heading">"Salvar um backup"</string>
     <string name="iptv_backup_phone_save_text">"Salva a configuração do Live TV desta TV no seu celular como arquivo .nptv."</string>
     <string name="iptv_backup_phone_save_button">"Salvar arquivo de backup"</string>

@@ -12,7 +12,7 @@
     <string name="iptv_backup_with_phone">"גיבוי או שחזור עם הטלפון"</string>
     <string name="iptv_backup_with_phone_description">"סרקו קוד כדי לשמור את הקובץ בטלפון או לשלוח קובץ בחזרה"</string>
     <string name="iptv_backup_save_on_tv">"שמירת גיבוי בטלוויזיה הזו"</string>
-    <string name="iptv_backup_save_on_tv_description">"נשמר בהורדות › Nuvio + IPTV"</string>
+    <string name="iptv_backup_save_on_tv_description">"נשמר בהורדות › Rooster TV"</string>
     <string name="iptv_backup_restore_on_tv">"שחזור מהטלוויזיה הזו"</string>
     <string name="iptv_backup_restore_on_tv_description">"גיבויים שנשמרו בטלוויזיה הזו, החדש ביותר קודם"</string>
     <string name="iptv_backup_none_on_tv">"אין עדיין גיבויים בטלוויזיה הזו. שמרו גיבוי קודם או השתמשו בטלפון."</string>
@@ -25,11 +25,11 @@
     <string name="iptv_backup_restore_confirm_title">"לשחזר את הגיבוי הזה?"</string>
     <string name="iptv_backup_restore_confirm_message">"נשמר ב-%1$s במכשיר %2$s. הוא יחליף את הגדרות Live TV בטלוויזיה הזו. כש-Setup Sync פועל, גם הטלוויזיות האחרות ישתנו."</string>
     <string name="iptv_backup_restore_confirm_button">"שחזור"</string>
-    <string name="iptv_backup_not_a_backup">"זה לא קובץ גיבוי של Nuvio + IPTV ‏(‎.nptv)."</string>
+    <string name="iptv_backup_not_a_backup">"זה לא קובץ גיבוי של Rooster TV ‏(‎.nptv)."</string>
     <string name="iptv_backup_private_note">"קובץ הגיבוי מכיל את פרטי הכניסה לפלייליסטים. שמרו אותו בפרטיות."</string>
     <string name="iptv_backup_phone_steps">"1. חברו את הטלפון לאותה רשת Wi-Fi של הטלוויזיה.\n2. סרקו את הקוד במצלמת הטלפון.\n3. שמרו את הגיבוי או בחרו קובץ גיבוי לשליחה לכאן."</string>
     <string name="iptv_backup_phone_check_tv">"נשלח. בחרו \"שחזור\" בטלוויזיה כדי לסיים."</string>
-    <string name="iptv_backup_phone_title">"גיבוי Nuvio + IPTV"</string>
+    <string name="iptv_backup_phone_title">"גיבוי Rooster TV"</string>
     <string name="iptv_backup_phone_save_heading">"שמירת גיבוי"</string>
     <string name="iptv_backup_phone_save_text">"שומר את הגדרות Live TV של הטלוויזיה בטלפון כקובץ ‎.nptv."</string>
     <string name="iptv_backup_phone_save_button">"שמירת קובץ הגיבוי"</string>
