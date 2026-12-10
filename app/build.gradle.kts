@@ -266,8 +266,10 @@ android {
             buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            val unminifiedTestBuild = useDebugReleaseSigning &&
+                providers.gradleProperty("livetvTestBuild").orNull?.toBoolean() == true
+            isMinifyEnabled = !unminifiedTestBuild
+            isShrinkResources = !unminifiedTestBuild
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
