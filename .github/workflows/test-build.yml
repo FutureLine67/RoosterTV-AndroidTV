@@ -34,7 +34,13 @@ jobs:
           BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
         run: |
           set -euo pipefail
-          sdkmanager "cmake;3.22.1"
+          if [[ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]]; then
+            sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$sdkmanager" ]]; then
+              sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)"
+            fi
+            "$sdkmanager" --install "cmake;3.22.1"
+          fi
           printf '%s\n' 'NUVIO_SUPABASE_URL=https://roostertv-api.nolanslab.cc' \
             "NUVIO_SUPABASE_ANON_KEY=$BACKEND_KEY" \
             'TV_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/tv-login' \
