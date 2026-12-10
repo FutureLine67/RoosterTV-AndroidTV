@@ -32,6 +32,7 @@ jobs:
       - name: Build test APK
         env:
           BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
+          CI_USE_DEBUG_SIGNING: 'true'
         run: |
           set -euo pipefail
           if [[ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]]; then
@@ -47,11 +48,12 @@ jobs:
             'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/link' > local.properties
           cp local.properties local.dev.properties
           chmod +x gradlew
-          sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8/; s/^kotlin\.daemon\.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx2g/' gradle.properties
-          ./gradlew :app:assembleFullDebug -PlivetvTestBuild=true --no-daemon --max-workers=2
+          sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8/; s/^kotlin\.daemon\.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx5g/' gradle.properties
+          ./gradlew :app:assembleFullRelease -PlivetvTestBuild=true --no-daemon --no-parallel --max-workers=1 \
+            -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease
       - uses: actions/upload-artifact@v4
         with:
           name: RoosterTV-AndroidTV-test
-          path: app/build/outputs/apk/full/debug/*.apk
+          path: app/build/outputs/apk/full/release/*.apk
           if-no-files-found: error
           retention-days: 14
