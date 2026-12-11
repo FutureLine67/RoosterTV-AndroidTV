@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 sealed interface CreateProfileResult {
@@ -175,6 +176,10 @@ class ProfileSelectionViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 profileManager.setActiveProfile(id)
+                // Save it on the account first: the sync that onComplete() starts pulls the
+                // account's active profile and would otherwise switch the app back. A slow
+                // network must not hold up the switch.
+                withTimeoutOrNull(5_000L) { profileSyncService.pushActiveProfile(id) }
                 onComplete()
             } catch (error: CancellationException) {
                 throw error

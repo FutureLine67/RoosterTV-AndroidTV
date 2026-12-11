@@ -97,6 +97,27 @@ class ProfileSyncService @Inject constructor(
         }
     }
 
+    /**
+     * Tells the account which profile this device chose. The settings pull returns the
+     * account's active profile, so without this the app is switched back on the next sync.
+     */
+    suspend fun pushActiveProfile(profileId: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        if (authManager.authState.value !is AuthState.FullAccount) return@withContext Result.success(Unit)
+        try {
+            val params = buildJsonObject {
+                put("p_profile_id", profileId)
+            }
+            withJwtRefreshRetry {
+                postgrest.rpc("set_active_profile", params)
+            }
+            Log.d(TAG, "Pushed active profile $profileId to remote")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to push active profile $profileId", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun pullFromRemote(force: Boolean = false): Result<List<UserProfile>> = withContext(Dispatchers.IO) {
         pullMutex.withLock {
             val userId = (authManager.authState.value as? AuthState.FullAccount)?.userId
