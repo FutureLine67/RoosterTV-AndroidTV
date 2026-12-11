@@ -1,0 +1,62 @@
+name: RoosterTV AndroidTV test APK for release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the APK to
+        required: true
+        default: v0.1.0-alpha.3
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vpn-android/native/go.mod
+          cache: false
+      - name: Build test APK
+        env:
+          BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
+          CI_USE_DEBUG_SIGNING: 'true'
+        run: |
+          set -euo pipefail
+          if [[ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]]; then
+            sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$sdkmanager" ]]; then
+              sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)"
+            fi
+            "$sdkmanager" --install "cmake;3.22.1"
+          fi
+          printf '%s\n' 'NUVIO_SUPABASE_URL=https://roostertv-api.nolanslab.cc' \
+            "NUVIO_SUPABASE_ANON_KEY=$BACKEND_KEY" \
+            'TV_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/tv-login' \
+            'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/link' > local.properties
+          cp local.properties local.dev.properties
+          chmod +x gradlew
+          sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8/; s/^kotlin\.daemon\.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx5g/' gradle.properties
+          ./gradlew :app:assembleFullRelease -PlivetvTestBuild=true --no-daemon --no-parallel --max-workers=1 \
+            -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/full/release -maxdepth 1 -name '*.apk' | sort | head -n 1)"
+          test -n "$apk"
+          cp "$apk" "roostertv-tv-$TAG-test.apk"
+          gh release upload "$TAG" "roostertv-tv-$TAG-test.apk" --clobber
