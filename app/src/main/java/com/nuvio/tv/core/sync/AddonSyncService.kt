@@ -40,6 +40,7 @@ class AddonSyncService @Inject constructor(
      * Uses a SECURITY DEFINER function to handle RLS for linked devices.
      */
     suspend fun pushToRemote(): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return@withContext Result.success(Unit)
         try {
             val activeProfile = profileManager.activeProfile
             val profileId = profileManager.activeProfileId.value
@@ -87,6 +88,7 @@ class AddonSyncService @Inject constructor(
     }
 
     suspend fun getRemoteAddonUrls(): Result<List<String>> = withContext(Dispatchers.IO) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return@withContext Result.success(addonPreferences.getDefaultAddons().toList())
         try {
             val effectiveUserId = authManager.getEffectiveUserId(fallbackToOwnIdOnFailure = false)
                 ?: return@withContext Result.failure(

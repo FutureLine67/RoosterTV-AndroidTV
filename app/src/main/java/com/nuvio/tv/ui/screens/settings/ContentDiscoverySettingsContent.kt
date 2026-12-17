@@ -130,7 +130,7 @@ private fun ContentDiscoveryHub(
                     modifier = focusModifier(returnFocus == FOCUS_TOP)
                 )
             }
-            SettingsActionRow(
+            if (com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) SettingsActionRow(
                 title = stringResource(R.string.addon_title),
                 subtitle = stringResource(R.string.settings_content_discovery_addons_subtitle),
                 onClick = onNavigateToAddons,

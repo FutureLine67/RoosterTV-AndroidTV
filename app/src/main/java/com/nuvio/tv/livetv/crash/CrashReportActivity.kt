@@ -40,7 +40,7 @@ class CrashReportActivity : Activity() {
             text = when {
                 report.startsWith(CrashCatcher.RECOVERED_HEADING) -> "Movie startup freeze recovered"
                 report.startsWith(CrashCatcher.SLOW_START_HEADING) -> "Slow movie startup"
-                else -> "Nuvio + IPTV stopped"
+                else -> "Rooster TV stopped"
             }
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
@@ -58,7 +58,7 @@ class CrashReportActivity : Activity() {
         // 2,000 characters comfortably, so the full trace stays on screen only.
         // The whole report is a web page on the home network (opened from a phone on the same
         // Wi-Fi); the code holds its address. Without a network, the start of the report instead.
-        server = ReportServer.start("Nuvio + IPTV crash report", short = { shortCrash(report) }) { report }
+        server = ReportServer.start("Rooster TV crash report", short = { shortCrash(report) }) { report }
         val summary = report.substringBefore("FULL TRACE:").trim().take(1_800)
         val qr = runCatching {
             com.nuvio.tv.core.qr.QrCodeGenerator.generate(server?.url ?: summary, dp(200))

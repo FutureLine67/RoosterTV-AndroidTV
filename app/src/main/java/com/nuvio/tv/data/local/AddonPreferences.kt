@@ -63,7 +63,7 @@ class AddonPreferences @Inject constructor(
         return cleanPath + query
     }
 
-    val installedAddonUrls: Flow<List<String>> = effectiveProfileIdFlow.flatMapLatest { pid ->
+    val installedAddonUrls: Flow<List<String>> = if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) kotlinx.coroutines.flow.flowOf(getDefaultAddons().toList()) else effectiveProfileIdFlow.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { preferences ->
             val json = preferences[orderedUrlsKey]
             if (json != null) {
@@ -75,7 +75,7 @@ class AddonPreferences @Inject constructor(
         }
     }
 
-    val addonEnabledStates: Flow<Map<String, Boolean>> = effectiveProfileIdFlow.flatMapLatest { pid ->
+    val addonEnabledStates: Flow<Map<String, Boolean>> = if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) kotlinx.coroutines.flow.flowOf(emptyMap()) else effectiveProfileIdFlow.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { preferences ->
             preferences[addonEnabledStatesKey]
                 ?.let(::parseEnabledStateMap)
@@ -84,6 +84,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun ensureMigrated() {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         val ds = store()
         val prefs = ds.data.first()
         if (prefs[orderedUrlsKey] == null) {
@@ -96,6 +97,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun addAddon(url: String): Boolean {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return false
            val active = profileManager.activeProfile
            if (active != null && !active.isPrimary && active.usesPrimaryAddons) return false
         var changed = false
@@ -113,6 +115,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun removeAddon(url: String): Boolean {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return false
            val active = profileManager.activeProfile
            if (active != null && !active.isPrimary && active.usesPrimaryAddons) return false
         var changed = false
@@ -137,6 +140,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun setAddonOrder(urls: List<String>): Boolean {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return false
             val active = profileManager.activeProfile
             if (active != null && !active.isPrimary && active.usesPrimaryAddons) return false
         var changed = false
@@ -155,6 +159,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun setAddonEnabled(url: String, enabled: Boolean): Boolean {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return false
         val active = profileManager.activeProfile
         if (active != null && !active.isPrimary && active.usesPrimaryAddons) return false
         var changed = false
@@ -170,6 +175,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun setAddonEnabledStates(states: Map<String, Boolean>) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         val active = profileManager.activeProfile
         if (active != null && !active.isPrimary && active.usesPrimaryAddons) return
         store().edit { preferences ->
@@ -206,6 +212,7 @@ class AddonPreferences @Inject constructor(
     }
 
     suspend fun setUserSetNames(names: Map<String, String>) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         store().edit { preferences ->
             preferences[userSetNamesKey] = gson.toJson(
                 names.mapKeys { (url, _) -> canonicalizeUrl(url) }
@@ -238,7 +245,7 @@ class AddonPreferences @Inject constructor(
         }
     }
 
-    private fun getDefaultAddons(): Set<String> = setOf(
+    internal fun getDefaultAddons(): Set<String> = setOf(
         "https://v3-cinemeta.strem.io",
         "https://opensubtitles-v3.strem.io"
     )

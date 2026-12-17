@@ -172,6 +172,7 @@ sealed class Screen(val route: String) {
     /** Live TV fork: release dates of your shows and movies. */
     data object Calendar : Screen("calendar")
     /** Live TV fork: scores, schedules and where to watch. */
+    data object Local : Screen("local_tv")
     data object Sports : Screen("sports")
     data object Tracking : Screen("trakt")
     data object WatchParty : Screen("watch_party?code={code}") {

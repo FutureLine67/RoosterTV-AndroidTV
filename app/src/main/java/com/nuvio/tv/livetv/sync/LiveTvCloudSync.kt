@@ -41,7 +41,7 @@ import com.nuvio.tv.livetv.data.ForkHttp
 
 /** What the settings screen and the first-time question show for Setup Sync. */
 data class CloudSyncState(
-    /** Only on the official Nuvio server: that is the sign-in the sync service checks. */
+    /** Only on the RoosterTV server: that is the sign-in the sync service checks. */
     val available: Boolean = false,
     val signedIn: Boolean = false,
     val email: String? = null,
@@ -445,27 +445,24 @@ class LiveTvCloudSync @Inject constructor(
                     false
                 }
                 remote is Remote.Found && usable(remote.data) -> {
-                    if (!prefs.syncHasSources(local) && !CloudPreferencePatch.hasChoices(parts.strip(local), false)) {
-                        // A TV with nothing set up, signing in to an account that has a setup.
-                        applyShared(uid, remote.data)
-                        saved(uid, remote.data, emptySet())
-                        setEnabled(uid, true)
-                        _state.value = _state.value.copy(
-                            lastSyncMs = store.getLong(KEY_LAST_SYNC, 0L),
-                            message = text(R.string.iptv_status_sync_restored)
-                        )
-                    } else {
-                        _state.value = _state.value.copy(prompt = CloudPrompt.Choose)
-                    }
+                    // The saved RoosterTV setup wins on first sign-in. Never merge a previous device owner.
+                    if (hasLocal) safetyBackup("restoring RoosterTV setup")
+                    applyShared(uid, remote.data)
+                    saved(uid, remote.data, emptySet())
+                    setEnabled(uid, true)
+                    _state.value = _state.value.copy(
+                        lastSyncMs = store.getLong(KEY_LAST_SYNC, 0L),
+                        message = text(R.string.iptv_status_sync_restored)
+                    )
                     true
                 }
                 else -> {
                     // A source-free setup can start with just the preferences the person has chosen.
                     val savedRevision = (remote as? Remote.Found)?.revision ?: 0
-                    when {
-                        !hasLocal -> if (explicit) setEnabled(uid, true)
-                        explicit -> backUpFirst(uid, savedRevision, initialUpload(parts.strip(local)))
-                        else -> _state.value = _state.value.copy(prompt = CloudPrompt.BackUp)
+                    // A blank account must not silently inherit another account's playlist credentials.
+                    if (!hasLocal || explicit) {
+                        if (hasLocal) backUpFirst(uid, savedRevision, initialUpload(parts.strip(local)))
+                        else setEnabled(uid, true)
                     }
                     true
                 }
@@ -746,7 +743,7 @@ class LiveTvCloudSync @Inject constructor(
     }
 
     private fun requireAccount(uid: String) {
-        check(tokenFor(uid) != null) { "Nuvio account changed during setup sync" }
+        check(tokenFor(uid) != null) { "Rooster TV account changed during setup sync" }
     }
 
     /** Calls the service with the Nuvio sign-in; if the sign-in has just expired, refreshes it once and retries. */
