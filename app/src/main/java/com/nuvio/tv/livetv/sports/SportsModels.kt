@@ -199,6 +199,9 @@ data class SportsSettings(
     /** A card when the game you're watching full screen scores (OK on it: the live table). */
     val goalPopups: Boolean = true,
     val bestChannelFirst: Boolean = true,
+    /** Only set once someone picks a mode, so it syncs only then (the phone starts on Play immediately). */
+    val gameAutoplayChoice: SportsAutoplayMode? = null,
+    val gameAutoplayChecks: Int = SportsAutoplay.DEFAULT_CHECKS,
     val remindMyTeams: Boolean = true,
     /** Minutes before the start (0 = at the start). */
     val remindMinutes: Int = 15,
@@ -236,6 +239,9 @@ data class SportsSettings(
     /** Allow an automatic channel check while another stream is open. */
     val checkChannelsDuringPlayback: Boolean = false
 ) {
+    /** What OK on a live game does on this TV: Off until a mode is picked. */
+    val gameAutoplay: SportsAutoplayMode get() = gameAutoplayChoice ?: SportsAutoplayMode.OFF
+
     fun toJson(): String = JSONObject()
         .put("showInSidebar", showInSidebar)
         .put("region", region)
@@ -246,6 +252,7 @@ data class SportsSettings(
         .put("pinnedScores", pinnedScores)
         .put("goalPopups", goalPopups)
         .put("bestChannelFirst", bestChannelFirst)
+        .apply { gameAutoplayChoice?.let { put("gameAutoplay", it.name) } }.put("gameAutoplayChecks", gameAutoplayChecks)
         .put("autoCheckChannels", autoCheckChannels)
         .put("checkChannelsDuringPlayback", checkChannelsDuringPlayback)
         .put("remindMyTeams", remindMyTeams)
@@ -283,6 +290,8 @@ data class SportsSettings(
                     pinnedScores = o.optBoolean("pinnedScores", d.pinnedScores),
                     goalPopups = o.optBoolean("goalPopups", d.goalPopups),
                     bestChannelFirst = o.optBoolean("bestChannelFirst", d.bestChannelFirst),
+                    gameAutoplayChoice = SportsAutoplayMode.entries.firstOrNull { it.name == o.optString("gameAutoplay") },
+                    gameAutoplayChecks = SportsAutoplay.checkCount(o.optInt("gameAutoplayChecks", d.gameAutoplayChecks)),
                     autoCheckChannels = o.optBoolean("autoCheckChannels", d.autoCheckChannels),
                     checkChannelsDuringPlayback = o.optBoolean("checkChannelsDuringPlayback", d.checkChannelsDuringPlayback),
                     remindMyTeams = o.optBoolean("remindMyTeams", d.remindMyTeams),
