@@ -33,7 +33,7 @@ class ProfileManager @Inject constructor(
     private val watchStats: WatchStatsRepository,
 ) {
     companion object {
-        const val MAX_PROFILES = 6
+        const val MAX_PROFILES = Int.MAX_VALUE // PostgreSQL integer ID range, never enumerate all slots.
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
