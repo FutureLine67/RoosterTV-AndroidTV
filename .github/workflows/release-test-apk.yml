@@ -47,8 +47,9 @@ jobs:
             'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/link' > local.properties
           cp local.properties local.dev.properties
           chmod +x gradlew
-          sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8/; s/^kotlin\.daemon\.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx5g/' gradle.properties
-          ./gradlew :app:assembleFullRelease -PlivetvTestBuild=true --no-daemon --no-parallel --max-workers=1 \
+          # Share a single heap across Kotlin compilation and D8 dex merging.
+          ./gradlew :app:assembleFullRelease -Pkotlin.compiler.execution.strategy=in-process \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" -PlivetvTestBuild=true --no-daemon --no-parallel --max-workers=1 \
             -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease
       - name: Attach the APK to the release
         env:
