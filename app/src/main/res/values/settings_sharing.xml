@@ -62,6 +62,22 @@
     <string name="sharing_err_not_saved_device">Your choices could not be saved on this TV.</string>
     <string name="sharing_selected_count">%1$d chosen</string>
     <string name="sharing_parts_on">%1$d of %2$d on</string>
+    <!-- One Profiles & Sync page -->
+    <string name="sharing_page_subtitle">Profiles on this TV, sync to your other devices and backups, all in one place.</string>
+    <string name="sharing_section_profiles">Profiles</string>
+    <string name="sharing_section_profiles_summary">Manage profiles and copy settings between them</string>
+    <string name="sharing_manage_profiles_summary">Add, edit, delete and lock profiles.</string>
+    <string name="sharing_section_backups">Backups</string>
+    <string name="sharing_section_choices">Choices for each setting</string>
+    <string name="sharing_section_choices_summary">Which settings profiles share, and which ones sync</string>
+    <string name="sharing_more">More</string>
+    <string name="sharing_copy_choose_label">Settings to copy</string>
+    <string name="sharing_google_drive">Google Drive</string>
+    <string name="sharing_drive_disconnect">Stop using Google Drive</string>
+    <string name="live_sync_shortcut_title">Sync &amp; backups</string>
+    <string name="live_sync_shortcut_on">Sync is on</string>
+    <string name="live_sync_shortcut_off">Sync is off</string>
+    <string name="live_sync_shortcut_opens">Opens Settings › Profiles &amp; Sync</string>
     <!-- Categories -->
     <string name="sharing_cat_profiles">Profiles &amp; parental controls</string>
     <string name="sharing_cat_channels">Live TV &amp; channels</string>
@@ -228,7 +244,7 @@
     <string name="sharing_f_live_picture_shapes">Picture shapes</string>
     <string name="sharing_f_live_playlist_refresh_hours">Playlist update every (hours)</string>
     <string name="sharing_f_live_playlists">@string/iptv_settings_playlists</string>
-    <string name="sharing_f_live_remember_group">Remember last group</string>
+    <string name="sharing_f_live_open_group">Live TV opens on group</string>
     <string name="sharing_f_live_resume_in_preview">Keep playing in preview</string>
     <string name="sharing_f_live_reverse_zap">Reverse channel up/down</string>
     <string name="sharing_f_live_search_order">Search result order</string>
