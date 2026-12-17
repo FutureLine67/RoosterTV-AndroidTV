@@ -26,8 +26,6 @@ class SettingsCatalogTest {
                 SettingsCategory.CONTENT_DISCOVERY,
                 SettingsCategory.PLAYBACK,
                 SettingsCategory.REMOTE_BUTTONS,
-                SettingsCategory.LIVE_TV,
-                SettingsCategory.ON_DEMAND,
                 SettingsCategory.SPORTS,
                 SettingsCategory.CALENDAR,
                 SettingsCategory.VPN,
@@ -99,7 +97,7 @@ class SettingsCatalogTest {
             listOf(
                 SettingsCategory.APPEARANCE,
                 SettingsCategory.CONTENT_DISCOVERY,
-                SettingsCategory.LIVE_TV,
+                SettingsCategory.SPORTS,
                 SettingsCategory.INTEGRATION,
                 SettingsCategory.ADVANCED
             ),

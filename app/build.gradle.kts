@@ -144,7 +144,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1086
-        versionName = "0.1.0-alpha.2"
+        versionName = "0.1.0-alpha.5"
         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
         // build; -PfastTsRewind=false turns it off.
         buildConfigField("boolean", "FAST_TS_REWIND",
@@ -248,7 +248,7 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("debug"))
 
             // Dev environment (from local.dev.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_URL")))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_URL", "https://roostertv-api.nolanslab.cc")))
             buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY")))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_FALLBACK_URL")))
             buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://roostertv-app.nolanslab.cc/tv-login.html")}\"")
@@ -266,15 +266,16 @@ android {
             buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         }
         release {
-            val unminifiedTestBuild = useDebugReleaseSigning &&
+            val unminifiedBuild = providers.gradleProperty("unsignedForLocalSigning").orNull == "true" ||
+                useDebugReleaseSigning &&
                 providers.gradleProperty("livetvTestBuild").orNull?.toBoolean() == true
-            isMinifyEnabled = !unminifiedTestBuild
-            isShrinkResources = !unminifiedTestBuild
+            isMinifyEnabled = !unminifiedBuild
+            isShrinkResources = !unminifiedBuild
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (useDebugReleaseSigning) {
+            signingConfig = if (providers.gradleProperty("unsignedForLocalSigning").orNull == "true") null else if (useDebugReleaseSigning) {
                 signingConfigs.getByName("debug")
             } else {
                 signingConfigs.getByName("release")
@@ -284,7 +285,7 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("production"))
 
             // Production environment (from local.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", "")))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", "https://roostertv-api.nolanslab.cc")))
             buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY", "")))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))
             buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://roostertv-app.nolanslab.cc/tv-login.html")}\"")
@@ -322,7 +323,7 @@ android {
         abi {
             // Live TV fork: test builds are one APK for every device (no per-processor copies),
             // which is all a test needs and builds quicker.
-            isEnable = !buildingAppBundle &&
+            isEnable = providers.gradleProperty("unsignedForLocalSigning").orNull != "true" && !buildingAppBundle &&
                 (findProperty("livetvTestBuild") as String?)?.toBoolean() != true
             reset()
             // Live TV fork: TV boxes are all ARM. The x86 copies (for PC emulators) only made

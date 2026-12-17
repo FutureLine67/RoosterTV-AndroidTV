@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -75,6 +76,9 @@ class StartupSyncService @Inject constructor(
     private val cwEnrichmentCache: com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Mark a source family ready only after a successful pull for this account and profile.
+    internal val addonsReady = MutableStateFlow<Pair<String, Int>?>(null)
+    internal val pluginsReady = MutableStateFlow<Pair<String, Int>?>(null)
     private var startupPullJob: Job? = null
     private var activityPullJob: Job? = null
     private var periodicSurfacePullJob: Job? = null
@@ -128,6 +132,8 @@ class StartupSyncService @Inject constructor(
                         if (force && started) forceSyncRequested = false
                     }
                     is AuthState.SignedOut -> {
+                        addonsReady.value = null
+                        pluginsReady.value = null
                         startupPullJob?.cancel()
                         startupPullJob = null
                         activityPullJob?.cancel()
@@ -690,6 +696,7 @@ class StartupSyncService @Inject constructor(
                 }
             }
 
+            val account = authManager.currentUserId
             val addonJob = async {
                 addonRepository.isSyncingFromRemote = true
                 try {
@@ -698,6 +705,10 @@ class StartupSyncService @Inject constructor(
                         remoteUrls = remoteAddonUrls,
                         removeMissingLocal = true
                     )
+                    if (account != null && account == authManager.currentUserId &&
+                        profileId == profileManager.activeProfileId.value) {
+                        addonsReady.value = account to profileId
+                    }
                     Log.d(TAG, "Pulled ${remoteAddonUrls.size} addons from remote for profile $profileId")
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to pull addons from remote, keeping local cache", e)
@@ -774,6 +785,7 @@ class StartupSyncService @Inject constructor(
 
     private suspend fun pullPlugins(profileId: Int, generation: Int) {
         if (!authManager.isAuthenticated) return
+        val account = authManager.currentUserId
         pluginManager.discardPendingSync()
         pluginManager.isSyncingFromRemote = true
         try {
@@ -782,6 +794,9 @@ class StartupSyncService @Inject constructor(
                 remotePlugins = remotePlugins,
                 removeMissingLocal = true
             )
+            if (account != null && account == authManager.currentUserId && coroutineContext.isActive) {
+                pluginsReady.value = account to profileId
+            }
             Log.d(TAG, "Pulled ${remotePlugins.size} plugin repos from remote for profile $profileId")
         } catch (e: CancellationException) {
             throw e

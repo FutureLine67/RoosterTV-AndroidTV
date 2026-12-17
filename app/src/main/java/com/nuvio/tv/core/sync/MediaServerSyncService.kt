@@ -25,7 +25,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +41,7 @@ class MediaServerSyncService @Inject constructor(
     private val syncClientIdentity: SyncClientIdentity
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val sourcesReady = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Int>?>(null)
     private val syncMutex = Mutex()
     private var foregroundPullJob: Job? = null
     private var lastForegroundPullAtMs = 0L
@@ -79,8 +79,12 @@ class MediaServerSyncService @Inject constructor(
             }
                 .distinctUntilChanged()
                 .debounce(PROFILE_SYNC_DEBOUNCE_MS)
-                .filterNotNull()
-                .collect { (_, profileId) -> syncFromRemote(profileId) }
+                .collect { key ->
+                    sourcesReady.value = null
+                    if (key != null && syncFromRemote(key.second).isSuccess && canSync(key.second)) {
+                        sourcesReady.value = key
+                    }
+                }
         }
     }
 

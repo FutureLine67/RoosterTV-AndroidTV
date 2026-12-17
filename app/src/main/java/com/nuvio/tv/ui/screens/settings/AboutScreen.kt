@@ -101,7 +101,7 @@ fun AboutSettingsContent(
     ) {
         SettingsDetailHeader(
             title = stringResource(R.string.about_title),
-            subtitle = stringResource(R.string.about_subtitle)
+            subtitle = stringResource(R.string.about_rooster_maintainer)
         )
 
         SettingsGroupCard(
@@ -128,8 +128,22 @@ fun AboutSettingsContent(
                             )
 
                             Text(
-                                text = stringResource(R.string.about_made_with_love),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = stringResource(R.string.about_nuvio_credit),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = NuvioTheme.colors.Secondary,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Text(
+                                text = stringResource(R.string.about_nuvio_contributors),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = NuvioTheme.colors.TextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Text(
+                                text = stringResource(R.string.about_iptv_credit),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = NuvioTheme.colors.TextSecondary,
                                 textAlign = TextAlign.Center
                             )

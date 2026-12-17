@@ -1,0 +1,66 @@
+name: RoosterTV AndroidTV release packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [Full, Playstore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vpn-android/native/go.mod
+          cache: false
+      - name: Build unsigned release for local signing
+        env:
+          BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKEND_KEY"
+          if [[ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]]; then
+            sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$sdkmanager" ]]; then
+              sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)"
+            fi
+            "$sdkmanager" --install "cmake;3.22.1"
+          fi
+          printf '%s\n' 'NUVIO_SUPABASE_URL=https://roostertv-api.nolanslab.cc' \
+            "NUVIO_SUPABASE_ANON_KEY=$BACKEND_KEY" \
+            'TV_LOGIN_WEB_BASE_URL=https://roostertv-app.nolanslab.cc/tv-login.html' \
+            'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv-app.nolanslab.cc/tv-login.html' > local.properties
+          cp local.properties local.dev.properties
+          chmod +x gradlew
+          variant=${{ matrix.variant }}
+          tasks=(":app:assemble${variant}Release")
+          if [[ "$variant" == Playstore ]]; then tasks+=(":app:bundlePlaystoreRelease"); fi
+          ./gradlew "${tasks[@]}" -PunsignedForLocalSigning=true -PlivetvBuildNumber=5 \
+            -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            -x "lintVitalAnalyze${variant}Release" -x "lintVitalReport${variant}Release" -x "lintVital${variant}Release"
+          find app/build/outputs/apk -name '*.apk' | grep -q .
+          if [[ "$variant" == Playstore ]]; then find app/build/outputs/bundle -name '*.aab' | grep -q .; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.variant }}-unsigned
+          path: |
+            app/build/outputs/apk/**/*.apk
+            app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+          retention-days: 3

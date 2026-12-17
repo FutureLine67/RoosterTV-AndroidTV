@@ -112,6 +112,8 @@ class LiveTvCloudSync @Inject constructor(
         CloudSyncState(available = available, lastSyncMs = store.getLong(KEY_LAST_SYNC, 0L))
     )
     val state: StateFlow<CloudSyncState> = _state.asStateFlow()
+    // Distinguish a successful empty setup from a slow or unreachable account.
+    internal val setupReady = MutableStateFlow<String?>(null)
 
     @Volatile private var started = false
     @Volatile private var userId: String? = null
@@ -176,6 +178,7 @@ class LiveTvCloudSync @Inject constructor(
             }
             AuthState.SignedOut -> {
                 userId = null
+                setupReady.value = null
                 // This TV keeps its setup; it just stops syncing until someone signs in again.
                 _state.value = _state.value.copy(signedIn = false, email = null, enabled = false, prompt = null, busy = false, message = null)
             }
@@ -434,7 +437,11 @@ class LiveTvCloudSync @Inject constructor(
      * Must be called with the lock held.
      */
     private suspend fun decideFirstTime(uid: String, explicit: Boolean): Boolean {
-        if (tokenFor(uid) == null || (!explicit && store.getBoolean(KEY_DECLINED + uid, false))) return true
+        if (tokenFor(uid) == null) return true
+        if (!explicit && store.getBoolean(KEY_DECLINED + uid, false)) {
+            setupReady.value = uid
+            return true
+        }
         return runCatching {
             val local = prefs.exportForSync()
             val hasLocal = prefs.syncHasSources(local) || CloudPreferencePatch.hasChoices(parts.strip(local), explicit)
@@ -457,6 +464,7 @@ class LiveTvCloudSync @Inject constructor(
                     true
                 }
                 else -> {
+                    setupReady.value = uid
                     // A source-free setup can start with just the preferences the person has chosen.
                     val savedRevision = (remote as? Remote.Found)?.revision ?: 0
                     // A blank account must not silently inherit another account's playlist credentials.
@@ -547,6 +555,7 @@ class LiveTvCloudSync @Inject constructor(
                     }
                 }
                 else -> {
+                    setupReady.value = uid
                     // Nothing usable saved: never let that empty this TV; save this TV's setup if it has one.
                     if (!prefs.syncHasSources(localFull) && !CloudPreferencePatch.hasChoices(local)) return null
                     val savedRevision = (remote as? Remote.Found)?.revision ?: 0
@@ -658,6 +667,7 @@ class LiveTvCloudSync @Inject constructor(
     /** Remembers what both sides now agree on: the starting point for the next combine. */
     private suspend fun saved(uid: String, data: JSONObject, removedHere: Set<String>) {
         requireAccount(uid)
+        setupReady.value = uid
         // Invalidate the old account/cache before writing: failed encryption can leave its
         // file untouched. Cache persistence is optional after a successful reconciliation.
         val localHash = sha(localView().toString())

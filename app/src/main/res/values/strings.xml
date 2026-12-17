@@ -427,7 +427,11 @@
     <string name="appearance_font_and_language_subtitle">Choose the typeface and locale used throughout the app</string>
     <string name="cd_selected">Selected</string>
 
-    <string name="about_title">About</string>
+    <string name="about_title">About Me</string>
+    <string name="about_rooster_maintainer">I’m FutureLine67, the maintainer of RoosterTV for Android TV.</string>
+    <string name="about_nuvio_credit">Built on Nuvio</string>
+    <string name="about_nuvio_contributors">Thank you to NuvioMedia, Tapframe and the NuvioTV contributors for the original app.</string>
+    <string name="about_iptv_credit">IPTV comes from Nuvio + IPTV by homelessbrian, with VPN, Multiview and Stalker support by ghbarker.</string>
     <string name="about_subtitle">App information, updates, and legal links</string>
     <string name="about_made_with_love">Made with ❤️ by Tapframe and friends</string>
     <string name="about_version">Version %1$s</string>
@@ -492,7 +496,11 @@
     <string name="settings_profiles">Profiles</string>
     <string name="settings_layout">Layout</string>
     <string name="settings_content_discovery">Content &amp; Discovery</string>
-    <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>
+    <string name="settings_content_discovery_subtitle">IPTV, media servers, add-ons and discovery sources</string>
+    <string name="settings_iptv_title">IPTV</string>
+    <string name="source_setup_title">Add Source</string>
+    <string name="source_setup_hint">Choose a source to start watching.</string>
+    <string name="source_setup_later">Skip for now</string>
     <string name="settings_home_screen_rows">Home Screen Rows</string>
     <string name="settings_home_screen_rows_subtitle">Choose the order of rows on your home screen</string>
     <string name="settings_content_discovery_addons_subtitle">Manage add-ons, catalog order, and collections</string>
