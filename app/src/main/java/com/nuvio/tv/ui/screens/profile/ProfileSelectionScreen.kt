@@ -1627,7 +1627,7 @@ internal fun CreateProfileOverlay(
 
                     ProfileNameField(
                         value = profileName,
-                        onValueChange = { if (it.length <= 20) profileName = it },
+                        onValueChange = { profileName = editProfileName(profileName, it) },
                         focusRequester = nameFocusRequester,
                         rightFocusRequester = avatarFocusRequester.takeIf { avatarCatalog.isNotEmpty() },
                         onFocused = { leftPanelFocusRequester = nameFocusRequester }
@@ -1987,7 +1987,7 @@ internal fun EditProfileOverlay(
 
                     ProfileNameField(
                         value = profileName,
-                        onValueChange = { if (it.length <= 20) profileName = it },
+                        onValueChange = { profileName = editProfileName(profileName, it) },
                         focusRequester = nameFocusRequester,
                         rightFocusRequester = avatarFocusRequester.takeIf {
                             selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()
