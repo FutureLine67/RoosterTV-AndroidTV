@@ -144,7 +144,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1086
-        versionName = "0.1.0-alpha.5"
+        versionName = "0.1.0-alpha.6"
         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
         // build; -PfastTsRewind=false turns it off.
         buildConfigField("boolean", "FAST_TS_REWIND",
@@ -572,8 +572,8 @@ val downloadAudioSyncRuntime by tasks.registering {
 }
 
 dependencies {
-    implementation(project(":vpn-android"))
-    implementation(project(":vpn-core"))
+    add("fullImplementation", project(":vpn-android"))
+    add("fullImplementation", project(":vpn-core"))
     implementation(files(sherpaOnnxAar).builtBy(downloadAudioSyncRuntime))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     val composeBom = platform("androidx.compose:compose-bom:2026.05.01")

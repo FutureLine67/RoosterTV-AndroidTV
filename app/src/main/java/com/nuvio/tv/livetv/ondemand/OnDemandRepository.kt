@@ -14,6 +14,9 @@ import com.nuvio.tv.livetv.model.PlaylistSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.nuvio.tv.livetv.data.ProviderImport
+import com.nuvio.tv.livetv.data.playlistLines
+import com.nuvio.tv.livetv.data.providerMetadata
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
@@ -272,6 +275,20 @@ class OnDemandRepository @Inject constructor(
      * With [onlyId], only that provider is imported (the others are kept as they are).
      */
     suspend fun refresh(force: Boolean, onlyId: String? = null) = mutex.withLock {
+        try {
+            refreshLocked(force, onlyId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Catalog import stopped: " + failure.javaClass.simpleName)
+            _status.value = OnDemandStatus(false, "Import interrupted. Check available storage and try again.")
+        } finally {
+            quietImport = false
+            if (_status.value.loading) _status.value = OnDemandStatus()
+        }
+    }
+
+    private suspend fun refreshLocked(force: Boolean, onlyId: String?) {
         val playlists = prefs.playlists.first().filter { it.enabled && it.hasVod && it.importVod }
         if (force) infoCache.clear()
         val keep = playlists.map { it.id }.toSet()
@@ -296,11 +313,11 @@ class OnDemandRepository @Inject constructor(
             _status.value = OnDemandStatus(true, text(R.string.iptv_status_importing_movies_series, pl.name), silent = quietImport)
             lastProblem = null
             // Movies and series import separately, so a problem with one keeps the other.
-            val movies = runCatching { importKind(pl, VodKind.MOVIE) }
+            val movies = runCatching { ProviderImport.run(last == 0L, "Importing movies") { importKind(pl, VodKind.MOVIE) } }
                 .onFailure { if (pl.isStalker) Log.w(TAG, "Movies for ${pl.name} failed: ${problemText(pl, it)}") else Log.w(TAG, "Movies for ${pl.name} failed", it); lastProblem = text(R.string.iptv_status_import_movies_failed, pl.name, problemText(pl, it)) }
             if (!force) com.nuvio.tv.livetv.data.BackgroundWork.awaitIdle()
             if (!force) com.nuvio.tv.livetv.data.BackgroundWork.awaitNoHeavy()
-            val series = runCatching { importKind(pl, VodKind.SERIES) }
+            val series = runCatching { ProviderImport.run(last == 0L, "Importing series") { importKind(pl, VodKind.SERIES) } }
                 .onFailure { if (pl.isStalker) Log.w(TAG, "Series for ${pl.name} failed: ${problemText(pl, it)}") else Log.w(TAG, "Series for ${pl.name} failed", it); lastProblem = text(R.string.iptv_status_import_series_failed, pl.name, problemText(pl, it)) }
             val ok = movies.isSuccess && series.isSuccess && lastProblem == null
             lastProblem?.let { problemByPlaylist[pl.id] = it } ?: problemByPlaylist.remove(pl.id)
@@ -437,8 +454,8 @@ class OnDemandRepository @Inject constructor(
         input.reader(Charsets.UTF_8).buffered(64 * 1024).use { reader ->
             var info: String? = null
             var extGroup: String? = null
-            while (true) {
-                val line = reader.readLine()?.trim()?.removePrefix("\uFEFF") ?: break
+            for (rawLine in reader.playlistLines()) {
+                val line = rawLine.trim().removePrefix("\uFEFF")
                 when {
                     line.isEmpty() -> {}
                     line.startsWith("#EXTINF", ignoreCase = true) -> { info = line; extGroup = null }
@@ -1192,7 +1209,7 @@ class OnDemandRepository @Inject constructor(
         val request = Request.Builder().url(url).header("User-Agent", userAgent.ifBlank { LiveTvRepository.DEFAULT_UA }).build()
         client.newCall(request).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")
-            return r.body?.string() ?: error("Empty response")
+            return r.providerMetadata()
         }
     }
 

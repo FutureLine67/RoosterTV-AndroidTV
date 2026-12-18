@@ -4322,6 +4322,7 @@ private fun ErrorOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
+            com.nuvio.tv.ui.components.RoosterState(message, playback = true)
             Text(
                 text = stringResource(R.string.player_error_title),
                 style = MaterialTheme.typography.headlineMedium,

@@ -1105,12 +1105,7 @@ private fun ErrorState(
         verticalArrangement = Arrangement.Center,
         modifier = Modifier.padding(NuvioTheme.spacing.xxl)
     ) {
-        Icon(
-            imageVector = Icons.Default.Warning,
-            contentDescription = null,
-            modifier = Modifier.size(NuvioTheme.spacing.xxxl),
-            tint = NuvioTheme.colors.Error
-        )
+        com.nuvio.tv.ui.components.RoosterState(message)
 
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 

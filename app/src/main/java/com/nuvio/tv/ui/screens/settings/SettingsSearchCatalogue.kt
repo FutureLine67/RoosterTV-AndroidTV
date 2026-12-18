@@ -2,7 +2,6 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.annotation.StringRes
 import com.nuvio.tv.R
-import com.nuvio.vpn.android.R as VpnR
 
 /** Entries point to existing settings rows and reuse their labels and descriptions. */
 internal fun settingsSearchCatalogue(
@@ -40,6 +39,7 @@ internal fun settingsSearchCatalogue(
 
     // Profiles & Sync: each section opens when a result in it is picked.
     group(SettingsCategory.SHARING, SharingSections.PROFILES, string(R.string.sharing_section_profiles)) {
+        row("Profile Settings", "Name, PIN, profile icon and picture upload")
         row(R.string.profile_manage_button, R.string.sharing_manage_profiles_summary)
         row(R.string.sharing_copy_title, R.string.sharing_copy_row_summary)
     }
@@ -203,13 +203,8 @@ internal fun settingsSearchCatalogue(
         row(R.string.appearance_font, R.string.appearance_font_subtitle)
         row(R.string.appearance_language, R.string.appearance_language_subtitle)
     }
-    group(SettingsCategory.VPN) {
-        row(VpnR.string.vpn_wireguard_title, VpnR.string.vpn_wireguard_detail)
-        row(VpnR.string.vpn_openvpn_title, VpnR.string.vpn_openvpn_detail)
-        row(VpnR.string.vpn_scope_title)
-        row(VpnR.string.vpn_apply_title)
-        row(VpnR.string.vpn_allow_lan, VpnR.string.vpn_allow_lan_detail)
-    }
+    group(SettingsCategory.VPN) { vpnSearchRows() }
+    group(SettingsCategory.ABOUT) { row(R.string.about_check_updates) }
     group(SettingsCategory.SPORTS) {
         row("Channel Checks", "Checks channel availability, resolution and FPS.")
         row("Teams and Leagues I Follow")
@@ -404,7 +399,7 @@ internal fun settingsSearchCatalogue(
     }
 }.distinctBy { Triple(it.category, it.title, it.destination) }
 
-private class SettingsSearchGroup(
+internal class SettingsSearchGroup(
     private val destination: SettingsSearchDestination,
     private val breadcrumb: String,
     private val string: (Int) -> String,

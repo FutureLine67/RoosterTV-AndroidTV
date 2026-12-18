@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_sharing_title">Profiles &amp; Sync</string>
+    <string name="settings_sharing_title">Profile &amp; Sync</string>
     <string name="sharing_subtitle">Choose which profiles use each setting and which settings go to your other devices.</string>
     <string name="sharing_copy_subtitle">Copy chosen settings to other profiles once. You check them before anything changes.</string>
     <string name="sharing_back">Back</string>

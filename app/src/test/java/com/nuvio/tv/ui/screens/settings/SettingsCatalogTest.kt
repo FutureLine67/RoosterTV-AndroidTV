@@ -34,7 +34,7 @@ class SettingsCatalogTest {
                 SettingsCategory.ADVANCED,
                 SettingsCategory.ABOUT,
                 SettingsCategory.DEBUG
-            ),
+            ).filter { it != SettingsCategory.VPN || com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled },
             categories
         )
     }

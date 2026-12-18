@@ -528,6 +528,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         val launchEpisodeTitle = intent?.getStringExtra("episodeTitle")
         captureDeepLinkIntent(intent)
 
+        val openingEnabled = savedInstanceState == null && intent?.data == null &&
+            profileManager.startupSplashEnabled.value &&
+            android.provider.Settings.Global.getFloat(contentResolver, "animator_duration_scale", 1f) != 0f
         setContent {
             var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
             var startupSession by remember { mutableIntStateOf(0) }
@@ -1605,7 +1608,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         }
                     }
                     val showSplash = shouldShowStartupSplash(
-                        enabled = startupSplashEnabled,
+                        enabled = startupSplashEnabled && !openingEnabled,
                         complete = startupLoadingState.complete,
                         destination = startupDestination
                     )
@@ -1639,7 +1642,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }
         }
 
-        if (savedInstanceState == null && intent?.data == null && profileManager.startupSplashEnabled.value) showRoosterOpening()
+        if (openingEnabled) showRoosterOpening()
         jankStats = JankStats.createAndTrack(window) { frameData ->
             // Counted per screen for the start-up report (Live TV says guide or full screen).
             // It used to write every slow frame to the system log, which cost a little on each

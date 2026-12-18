@@ -159,24 +159,30 @@ fun AboutSettingsContent(
 
                             if (AppFeaturePolicy.inAppUpdatesEnabled) {
                                 UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
+                            } else {
+                                SettingsActionRow(
+                                    title = stringResource(R.string.about_check_updates),
+                                    subtitle = "Open Google Play to check for updates",
+                                    modifier = firstRowModifier.then(initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
+                                    onClick = {
+                                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
+                                            .setPackage("com.android.vending")
+                                        runCatching { context.startActivity(market) }.onFailure {
+                                            android.widget.Toast.makeText(context, "Google Play is unavailable on this device.", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                )
                             }
 
                             SettingsActionRow(
                                 title = stringResource(R.string.about_privacy_policy),
                                 subtitle = stringResource(R.string.about_privacy_policy_subtitle),
                                 trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
-                                modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled) {
-                                    firstRowModifier.then(
-                                        if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
-                                        else Modifier
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                                modifier = Modifier,
                                 onClick = {
                                     val intent = Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://roostertv.nolanslab.cc/account")
+                                        Uri.parse("https://roostertv.nolanslab.cc/privacy")
                                     )
                                     context.startActivity(intent)
                                 }

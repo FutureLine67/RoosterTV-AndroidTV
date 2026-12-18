@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.build
 
 object AppFeaturePolicy {
+    const val vpnEnabled = false
     val pluginsEnabled: Boolean = false
     val inAppUpdatesEnabled: Boolean = false
     val inAppTrailerPlaybackEnabled: Boolean = true

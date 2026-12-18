@@ -40,6 +40,7 @@ internal fun visibleSettingsCategories(
     isWatchPartyAvailable: Boolean = false
 ): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
     when (category) {
+        SettingsCategory.VPN -> com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled
         SettingsCategory.ACCOUNT -> isPrimaryProfile
         // Manage Profiles lives on Profiles & Sync now.
         SettingsCategory.PROFILES -> false

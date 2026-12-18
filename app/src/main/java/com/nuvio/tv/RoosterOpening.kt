@@ -1,7 +1,9 @@
 package com.nuvio.tv
 
 import android.graphics.Color
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
@@ -13,10 +15,20 @@ import androidx.lifecycle.LifecycleOwner
 /** Overlay the loading UI once while Compose and the profile store initialize. */
 internal fun ComponentActivity.showRoosterOpening() {
     val overlay = FrameLayout(this).apply {
-        setBackgroundColor(Color.BLACK)
+        setBackgroundColor(Color.rgb(11, 13, 16))
         isClickable = true
     }
-    val movie = VideoView(this)
+    val movie = object : VideoView(this) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // Keep the square logo centered on both portrait phones and wide TVs.
+            val side = minOf(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec)) * 55 / 100
+            setMeasuredDimension(side, side)
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        movie.setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE)
+    }
+    movie.setOnPreparedListener { it.setVolume(0f, 0f) }
     overlay.addView(movie, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
     addContentView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     val cleanup = object : DefaultLifecycleObserver, Runnable {
@@ -35,7 +47,7 @@ internal fun ComponentActivity.showRoosterOpening() {
         }
     }
     lifecycle.addObserver(cleanup)
-    overlay.postDelayed(cleanup, 6000)
+    overlay.postDelayed(cleanup, 4000)
     movie.setOnCompletionListener { cleanup.run() }
     movie.setOnErrorListener { _, _, _ -> cleanup.run(); true }
     overlay.setOnClickListener { cleanup.run() }

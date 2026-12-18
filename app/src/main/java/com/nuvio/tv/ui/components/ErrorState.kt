@@ -44,6 +44,8 @@ fun ErrorState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        RoosterState(message)
+        Spacer(Modifier.height(12.dp))
         CoreText(
             text = displayMessage,
             style = MaterialTheme.typography.bodyLarge,

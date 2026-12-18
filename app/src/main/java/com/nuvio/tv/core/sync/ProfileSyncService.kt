@@ -89,6 +89,47 @@ class ProfileSyncService @Inject constructor(
         return profileManager.addProfile(profile)
     }
 
+    internal val accountId get() = authManager.currentUserId
+
+    internal suspend fun uploadIcon(uri: android.net.Uri, id: Int): String = authManager.uploadProfileIcon(uri, id)
+
+    internal suspend fun saveActiveProfile(before: UserProfile, after: UserProfile, owner: String?) {
+        require(before.id == after.id && before.id == profileManager.activeProfileId.value)
+        check(owner == accountId)
+        if (owner == null) {
+            check(profileManager.updateProfile(after))
+            return
+        }
+        val picture = before.avatarUrl != after.avatarUrl || before.avatarId != after.avatarId
+        val background = before.profileBackgroundId != after.profileBackgroundId ||
+            before.profileBackgroundUrl != after.profileBackgroundUrl
+        val params = buildJsonObject {
+            put("p_profile_id", before.id)
+            if (after.name != before.name) put("p_name", after.name)
+            if (after.avatarColorHex != before.avatarColorHex) put("p_avatar_color_hex", after.avatarColorHex)
+            if (picture) {
+                put("p_avatar_id_provided", true)
+                put("p_avatar_url_provided", true)
+                put("p_avatar_id", after.avatarId)
+                put("p_avatar_url", after.avatarUrl)
+            }
+            if (background) {
+                put("p_profile_background_id_provided", true)
+                put("p_profile_background_url_provided", true)
+                put("p_profile_background_id", after.profileBackgroundId)
+                put("p_profile_background_url", after.profileBackgroundUrl)
+            }
+        }
+        withJwtRefreshRetry {
+            check(owner == accountId)
+            postgrest.rpc("sync_patch_profile", params)
+        }
+        check(owner == accountId)
+        val saved = pullFromRemote(force = true).getOrThrow().first { it.id == before.id }
+        if (picture) check(saved.avatarId == after.avatarId && saved.avatarUrl == after.avatarUrl)
+        if (after.name != before.name) check(saved.name == after.name)
+    }
+
     suspend fun pushToRemote(): Result<Unit> = pushToRemote(profileManager.profiles.value)
 
     private suspend fun pushToRemote(profiles: List<UserProfile>): Result<Unit> = withContext(Dispatchers.IO) {

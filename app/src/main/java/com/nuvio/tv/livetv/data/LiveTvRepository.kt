@@ -159,6 +159,7 @@ class LiveTvRepository @Inject constructor(
     @Volatile private var firstCheckDone = false
 
     /** Loads cached data immediately, then refreshes anything older than the configured interval. */
+    @Synchronized
     fun ensureLoaded(updateCheckDelayMs: Long = 0L) {
         if (initialized) return
         initialized = true
@@ -167,7 +168,15 @@ class LiveTvRepository @Inject constructor(
             // stored guide now.
             withContext(Dispatchers.IO) { runCatching { File(baseDir, "epg_channel_lists.bin").delete() } }
             // Saved channels and guide first: reading them only uses the device's storage.
-            loadFromCache()
+            try {
+                loadFromCache()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Cached guide unavailable: " + failure.javaClass.simpleName)
+                setStatus(false, null)
+                LiveTvNotice.show("Could not load the saved IPTV guide. Retrying from the provider.")
+            }
             // Copy spots with a guide of their own, kept up to date for listing lookups.
             scope.launch {
                 prefs.userState.collect { user ->
@@ -687,12 +696,25 @@ class LiveTvRepository @Inject constructor(
 
     private suspend fun rebuild() {
         manualQueued.value = true
-        refreshQueue.submit(GuideRefreshRequest(download = false, rebuildChannels = true, quiet = true))
+        submitRefresh(GuideRefreshRequest(download = false, rebuildChannels = true, quiet = true))
     }
 
     /** "Hide stray entries" switched: the channel list is made again from the downloaded playlists. */
     fun rebuildChannelList() {
         scope.launch { rebuild() }
+    }
+
+    // Queue failures are delivered through Deferred.await(). A SupervisorJob does
+    // not handle an exception escaping a top-level launch on Android.
+    private suspend fun submitRefresh(request: GuideRefreshRequest) {
+        try {
+            refreshQueue.submit(request)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Guide refresh stopped: " + failure.javaClass.simpleName)
+            LiveTvNotice.show("Could not import IPTV. Check your playlist and storage, then retry in Settings.")
+        }
     }
 
     private val refreshQueue = GuideRefreshQueue(scope) { initial, drain ->
@@ -727,6 +749,7 @@ class LiveTvRepository @Inject constructor(
                 }
             } finally {
                 routineRun = false
+                if (_status.value.loading) setStatus(false, null)
                 if (automatic) lastAutoCheckAt = System.currentTimeMillis()
                 LIVE_REPORT.add("Update finished in ${(System.currentTimeMillis() - t0) / 1000} s")
             }
@@ -743,7 +766,7 @@ class LiveTvRepository @Inject constructor(
     ) {
         val automatic = !rebuildChannels && !forcePlaylists && !forceEpg && forceIds.isEmpty()
         if (!automatic) manualQueued.value = true
-        refreshQueue.submit(GuideRefreshRequest(
+        submitRefresh(GuideRefreshRequest(
             rebuildChannels = rebuildChannels, forcePlaylists = forcePlaylists,
             forceEpg = forceEpg, forceIds = forceIds, automatic = automatic,
             quiet = quiet || (rebuildChannels && _channels.value.isNotEmpty()),
@@ -836,6 +859,7 @@ class LiveTvRepository @Inject constructor(
                 setStatus(loading = true, message = statusText(R.string.iptv_repository_status_updating_playlist, pl.name))
                 val before = if (file.exists()) file.length() to file.lastModified() else null
                 val result = runCatching {
+                    ProviderImport.run(before == null, "Downloading channels") {
                     if (pl.hasCatalog || pl.isAddon) {
                         val old = if (file.exists()) File(file.parentFile, file.name + ".prev").also { file.copyTo(it, overwrite = true) } else null
                         when {
@@ -850,6 +874,7 @@ class LiveTvRepository @Inject constructor(
                         LIVE_REPORT.add(if (unchanged) "Playlist \"${pl.name}\": no changes" else "Playlist \"${pl.name}\": new content")
                         !unchanged
                     } else downloadM3u(pl, file, full = forcePlaylists || pl.id in forceIds)
+                    }
                 }
                 // M3U links from Xtream providers (get.php with a login): the account's details.
                 if (!pl.hasCatalog && !pl.isAddon) refreshM3uAccount(pl)
@@ -883,8 +908,10 @@ class LiveTvRepository @Inject constructor(
         if (changed || _channels.value.isEmpty()) {
             waitForUpdateWindow(automatic)
             setStatus(loading = true, message = addingMessage(newlyAdded) ?: statusText(R.string.iptv_repository_status_reading_channels))
-            buildChannels(addingMessage(newlyAdded))
-            saveChannels() // so the next start uses it straight away
+            ProviderImport.run(newlyAdded.isNotEmpty() || _channels.value.isEmpty(), "Preparing channels") {
+                buildChannels(addingMessage(newlyAdded))
+                saveChannels()
+            }
         }
 
         LIVE_REPORT.add("Guide update: playlist downloads/channel preparation took ${System.currentTimeMillis() - playlistsT0} ms")
@@ -996,8 +1023,10 @@ class LiveTvRepository @Inject constructor(
         if (!savedUsed) {
             if (waitForMovie) awaitMovieForStartupRead("channel list")
             // No bubble here: buildChannels says so itself for each playlist it has to read.
-            buildChannels()
-            saveChannels()
+            ProviderImport.run(_channels.value.isEmpty() && prefs.currentPlaylists().any { it.liveEnabled }, "Preparing channels") {
+                buildChannels()
+                saveChannels()
+            }
             LIVE_REPORT.add("Channel list updated: ${_channels.value.size} in ${System.currentTimeMillis() - t0} ms")
         } else {
             LIVE_REPORT.add("Saved channel list used: ${_channels.value.size} channels in ${System.currentTimeMillis() - t0} ms")
@@ -2675,6 +2704,7 @@ class LiveTvRepository @Inject constructor(
         val multi = playlists.size > 1
         val out = ArrayList<LiveChannel>()
         val usedKeys = HashSet<String>()
+        val suffixes = HashMap<String, Int>()
         // In playlist order, like [channelsFingerprint], so the saved list matches it next time.
         val segments = LinkedHashMap<String, String>()
         playlists.forEach { segments[it.id] = playlistSegment(it) }
@@ -2687,7 +2717,7 @@ class LiveTvRepository @Inject constructor(
             if (pl.isStalker) {
                 val expectedIdentity = pl.stalkerConfig?.let { com.nuvio.tv.livetv.stalker.StalkerGateway.configIdentity(it) }
                 val savedIdentity = runCatching { openMaybeGzip(file).bufferedReader().use { reader ->
-                    reader.readLine(); reader.readLine()?.removePrefix("#NUVIO-STALKER-CONFIG:")
+                    reader.playlistLines().drop(1).firstOrNull()?.removePrefix("#NUVIO-STALKER-CONFIG:")
                 } }.getOrNull()
                 if (expectedIdentity == null || savedIdentity != expectedIdentity) continue
             }
@@ -2739,9 +2769,7 @@ class LiveTvRepository @Inject constructor(
                                 runCatching { String(android.util.Base64.decode(e.group.removePrefix("stalker-group:"), android.util.Base64.NO_WRAP), Charsets.UTF_8) }.getOrDefault("Uncategorized")
                             } else e.group?.ifBlank { null } ?: "Uncategorized"
                             val baseKey = if (portalRef != null) "${pl.id}|stalker|${portalRef.providerId.encodeURLParameter()}" else "${pl.id}|${e.tvgId ?: ""}|${e.name}"
-                            var key = baseKey
-                            var n = 2
-                            while (!usedKeys.add(key)) { key = "$baseKey#${n++}" }
+                            val key = uniqueChannelKey(baseKey, usedKeys, suffixes)
                             val number = e.chno ?: counter
                             counter = maxOf(counter, number) + 1
                             val headers = if (playlistAgent.isNotBlank() && "User-Agent" !in e.headers) {
@@ -2811,7 +2839,7 @@ class LiveTvRepository @Inject constructor(
         val t0 = System.currentTimeMillis()
         guideSkippedForMemory = false
         BackgroundWork.guideBuilding.value = true
-        try { BackgroundWork.heavy { buildProgramsInner(settings, targets, forceRead) } } finally { BackgroundWork.guideBuilding.value = false }
+        try { ProviderImport.run(false, "Preparing guide") { BackgroundWork.heavy { buildProgramsInner(settings, targets, forceRead) } } } finally { BackgroundWork.guideBuilding.value = false }
         LIVE_REPORT.add("Guide matched and stored: ${_programs.value.size} channels in ${System.currentTimeMillis() - t0} ms")
         if (guideSkippedForMemory) scheduleSkippedGuideRetry()
     }
@@ -4723,8 +4751,8 @@ class LiveTvRepository @Inject constructor(
     private fun scanPlaylistLinks(file: File): Pair<Triple<String, String, String>?, Boolean>? = runCatching {
         var login: Triple<String, String, String>? = null
         var vod = false
-        openMaybeGzip(file).reader(Charsets.UTF_8).buffered(64 * 1024).useLines { lines ->
-            for (raw in lines) {
+        openMaybeGzip(file).reader(Charsets.UTF_8).buffered(64 * 1024).use { reader ->
+            for (raw in reader.playlistLines()) {
                 val line = raw.trim()
                 if (line.isEmpty() || line[0] == '#') continue
                 val link = line.substringBefore('|')
@@ -4746,7 +4774,7 @@ class LiveTvRepository @Inject constructor(
         val request = Request.Builder().url(url).header("User-Agent", userAgent.ifBlank { DEFAULT_UA }).build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error(httpError(response.code))
-            return response.body?.string() ?: error("Empty response")
+            return response.providerMetadata()
         }
     }
 

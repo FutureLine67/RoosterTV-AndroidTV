@@ -39,7 +39,7 @@ internal class SyncParts(private val store: SharedPreferences) {
         }
     }
 
-    fun isOn(part: SyncPart): Boolean = store.getBoolean(KEY + part.name, part.defaultOn)
+    fun isOn(part: SyncPart): Boolean = (part != SyncPart.VPN || com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled) && store.getBoolean(KEY + part.name, part.defaultOn)
 
     fun isOff(part: SyncPart): Boolean = !isOn(part)
 

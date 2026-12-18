@@ -958,6 +958,7 @@ internal fun PlayerStatusMessage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
     ) {
+        if (!compact) com.nuvio.tv.ui.components.RoosterState(detail ?: title, playback = true)
         LiveText(
             title,
             color = Color.White,

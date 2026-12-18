@@ -74,8 +74,10 @@ internal fun SharingSettingsContent(
     val primary = active == 1
     val jump = LocalSettingsSearchJump.current
 
+    var editing by remember(active) { mutableStateOf(false) }
+    if (editing) ActiveProfileDialog { editing = false }
     var view by remember { mutableStateOf(SharingView.MAIN) }
-    var open by remember(jump) { mutableStateOf(setOfNotNull(jump?.destination?.section)) }
+    var open by remember(jump) { mutableStateOf(setOf(jump?.destination?.section ?: SharingSections.PROFILES)) }
     var openCategories by remember { mutableStateOf(setOf<SharingCategory>()) }
     var copyCategories by remember { mutableStateOf(setOf<SharingCategory>()) }
     var field by remember { mutableStateOf<SharingField?>(null) }
@@ -213,6 +215,9 @@ internal fun SharingSettingsContent(
                     sectionHeader(SharingSections.PROFILES, context.getString(R.string.sharing_section_profiles), context.getString(R.string.sharing_section_profiles_summary),
                         Icons.Default.People, open, initialFocusRequester ?: sectionRequester(SharingSections.PROFILES), ::toggle)
                     if (SharingSections.PROFILES in open) {
+                        item(key = "active-profile") {
+                            SettingsActionRow("Profile Settings", "Name, PIN and icon for this profile", onClick = { editing = true }, modifier = indent)
+                        }
                         if (primary) item(key = "manage") {
                             SettingsActionRow(context.getString(R.string.profile_manage_button), context.getString(R.string.sharing_manage_profiles_summary), onClick = onManageProfiles, modifier = indent)
                         }
@@ -239,7 +244,7 @@ internal fun SharingSettingsContent(
                                             cloud.email ?: context.getString(R.string.iptv_settings_signed_in), onClick = {}, modifier = indent)
                                     }
                                     item(key = "parts_label") { SettingsSectionLabel(context.getString(R.string.iptv_settings_what_to_sync), indent) }
-                                    items(SyncPart.values().toList(), key = { "part_" + it.name }) { p ->
+                                    items(SyncPart.values().filter { it != SyncPart.VPN || com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled }, key = { "part_" + it.name }) { p ->
                                         val (t, d) = syncPartLabels(context, p)
                                         SettingsToggleRow(t, d, p in parts, { live.cloudSync.setPart(p, p !in parts) }, modifier = indent)
                                     }

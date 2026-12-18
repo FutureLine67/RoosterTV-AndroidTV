@@ -58,7 +58,7 @@ object M3uParser {
         // used for every channel that doesn't set its own.
         val headerCatchup = mutableMapOf<String, String>()
 
-        reader.lineSequence().forEach { rawLine ->
+        reader.playlistLines().forEach { rawLine ->
             val line = rawLine.trim().removePrefix("\uFEFF")
             if (line.isEmpty()) return@forEach
             when {

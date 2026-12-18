@@ -2474,10 +2474,12 @@ class LiveTvPreferences @Inject internal constructor(
         if (!out.has(Keys.cleanVodGroupNames.name)) {
             out.put(Keys.cleanVodGroupNames.name, JSONObject().put("t", "b").put("v", false))
         }
-        val vpnKey = stringPreferencesKey(com.nuvio.vpn.android.VpnBackup.KEY)
-        val vpn = com.nuvio.vpn.android.VpnBackup.prepareExport(context, p[vpnKey])
-        if (p[vpnKey] != null) rawStore.edit { it.remove(vpnKey) }
-        out.put(com.nuvio.vpn.android.VpnBackup.KEY, JSONObject().put("t", "str").put("v", vpn))
+        if (com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled) {
+            val vpnKey = stringPreferencesKey(com.nuvio.vpn.android.VpnBackup.KEY)
+            val vpn = com.nuvio.vpn.android.VpnBackup.prepareExport(context, p[vpnKey])
+            if (p[vpnKey] != null) rawStore.edit { it.remove(vpnKey) }
+            out.put(com.nuvio.vpn.android.VpnBackup.KEY, JSONObject().put("t", "str").put("v", vpn))
+        }
         usenetBackup.exportInto(out)
         playbackBackup.exportInto(out)
         sharedSettings.exportInto(out)
@@ -2607,7 +2609,7 @@ class LiveTvPreferences @Inject internal constructor(
         preferenceSettings.validate(data)
         DeviceSettingsBackup.validateLiveChoices(data)
         migrateLegacyUsenet()
-        data.optJSONObject(com.nuvio.vpn.android.VpnBackup.KEY)?.optString("v")?.let {
+        if (com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled) data.optJSONObject(com.nuvio.vpn.android.VpnBackup.KEY)?.optString("v")?.let {
             com.nuvio.vpn.android.VpnBackup.restoreSetup(context, it)
         }
         usenetBackup.restoreFrom(data)

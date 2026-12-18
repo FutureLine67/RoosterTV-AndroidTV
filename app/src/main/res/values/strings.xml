@@ -391,8 +391,8 @@
     <string name="appearance_launcher_artwork">Launcher Artwork</string>
     <string name="appearance_launcher_artwork_subtitle">Choose how Rooster TV appears on your TV home screen</string>
     <string name="ambient_mode_title">Ambient Mode</string>
-    <string name="ambient_mode_subtitle">Show artwork from your catalogs while the TV sits idle</string>
-    <string name="ambient_mode_enabled_subtitle">Fill the screen with backdrops after a period with no remote input</string>
+    <string name="ambient_mode_subtitle">Dim the screen and show the RoosterTV logo while idle</string>
+    <string name="ambient_mode_enabled_subtitle">Press a remote button to return</string>
     <string name="ambient_mode_timeout">Start After</string>
     <string name="ambient_mode_timeout_subtitle">How long to wait before Ambient Mode starts</string>
     <plurals name="ambient_mode_timeout_minutes">
