@@ -2704,7 +2704,6 @@ class LiveTvRepository @Inject constructor(
         val multi = playlists.size > 1
         val out = ArrayList<LiveChannel>()
         val usedKeys = HashSet<String>()
-        val suffixes = HashMap<String, Int>()
         // In playlist order, like [channelsFingerprint], so the saved list matches it next time.
         val segments = LinkedHashMap<String, String>()
         playlists.forEach { segments[it.id] = playlistSegment(it) }
@@ -2769,7 +2768,7 @@ class LiveTvRepository @Inject constructor(
                                 runCatching { String(android.util.Base64.decode(e.group.removePrefix("stalker-group:"), android.util.Base64.NO_WRAP), Charsets.UTF_8) }.getOrDefault("Uncategorized")
                             } else e.group?.ifBlank { null } ?: "Uncategorized"
                             val baseKey = if (portalRef != null) "${pl.id}|stalker|${portalRef.providerId.encodeURLParameter()}" else "${pl.id}|${e.tvgId ?: ""}|${e.name}"
-                            val key = uniqueChannelKey(baseKey, usedKeys, suffixes)
+                            val key = tail.nextKey(baseKey)
                             val number = e.chno ?: counter
                             counter = maxOf(counter, number) + 1
                             val headers = if (playlistAgent.isNotBlank() && "User-Agent" !in e.headers) {

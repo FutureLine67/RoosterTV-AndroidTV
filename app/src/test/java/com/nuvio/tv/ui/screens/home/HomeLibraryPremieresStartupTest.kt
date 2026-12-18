@@ -213,6 +213,7 @@ class HomeLibraryPremieresStartupTest {
             simklSyncRepository = mockk(relaxed = true),
             simklRewatchWriter = mockk(relaxed = true),
             serverCatalog = mockk(relaxed = true),
+            homeLiveRows = mockk(relaxed = true),
             calendarRepository = calendarRepository,
             trailerPlayerPool = mockk(relaxed = true),
             backgroundTrailerController = mockk(relaxed = true)

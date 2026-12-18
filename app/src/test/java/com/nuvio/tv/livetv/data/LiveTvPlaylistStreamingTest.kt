@@ -49,7 +49,10 @@ class LiveTvPlaylistStreamingTest {
     }
 
     private suspend fun build(repo: LiveTvRepository): Unit = suspendCoroutineUninterceptedOrReturn { continuation ->
-        LiveTvRepository::class.java.declaredMethods.single { it.name == "buildChannels" }.apply { isAccessible = true }
+        // Kotlin mangles the JVM method name when its inferred return type is Result.
+        LiveTvRepository::class.java.declaredMethods.single {
+            it.name.substringBefore('-') == "buildChannels" && it.parameterCount == 2
+        }.apply { isAccessible = true }
             .invoke(repo, "fixture", continuation)
     }
 
