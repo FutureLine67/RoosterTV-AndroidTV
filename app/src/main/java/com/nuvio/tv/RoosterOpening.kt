@@ -15,7 +15,8 @@ import androidx.lifecycle.LifecycleOwner
 /** Overlay the loading UI once while Compose and the profile store initialize. */
 internal fun ComponentActivity.showRoosterOpening() {
     val overlay = FrameLayout(this).apply {
-        setBackgroundColor(Color.rgb(11, 13, 16))
+        // Match the opening video matte to avoid a visible square on widescreen TVs.
+        setBackgroundColor(Color.rgb(26, 26, 34))
         isClickable = true
     }
     val movie = object : VideoView(this) {
