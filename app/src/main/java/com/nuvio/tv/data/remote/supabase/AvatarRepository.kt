@@ -3,6 +3,7 @@ package com.nuvio.tv.data.remote.supabase
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.nuvio.tv.core.network.RoosterEndpoints
 import com.nuvio.tv.data.local.MemberCatalogStorage
 import com.nuvio.tv.domain.model.ServerConfiguration
 import com.nuvio.tv.domain.model.UserProfile
@@ -290,7 +291,9 @@ class AvatarRepository @Inject constructor(
         )
 
     private fun avatarImageUrl(storagePath: String): String {
-        if (storagePath.startsWith("http://") || storagePath.startsWith("https://")) return storagePath
+        if (storagePath.startsWith("http://") || storagePath.startsWith("https://")) {
+            return RoosterEndpoints.profileImage(storagePath) ?: storagePath
+        }
         val baseUrl = serverConfiguration.avatarPublicBaseUrl.orEmpty().trimEnd('/')
         return if (baseUrl.isNotEmpty()) "$baseUrl/$storagePath" else storagePath
     }

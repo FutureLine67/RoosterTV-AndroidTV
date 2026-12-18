@@ -2263,8 +2263,8 @@
     <string name="official_server_description">カスタムサーバーからサインアウトし、公式サービスでアプリが再起動します。</string>
     <string name="official_server_action">公式サーバーを使用</string>
     <string name="custom_server_error_invalid_url">有効なHTTPまたはHTTPSバックエンドURLを入力してください。</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.ccは公式サーバーであり、既に選択されています。</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.ccは公式サーバーです。このダイアログを閉じて「公式サーバーを使用」を選択して戻ってください。</string>
+    <string name="custom_server_error_official_active">api.roostertv.appは公式サーバーであり、既に選択されています。</string>
+    <string name="custom_server_error_official_available">api.roostertv.appは公式サーバーです。このダイアログを閉じて「公式サーバーを使用」を選択して戻ってください。</string>
     <string name="custom_server_error_connection">ディスカバリエンドポイントに到達できませんでした。URLとサーバーの可用性を確認してください。</string>
     <string name="custom_server_error_http">ディスカバリエンドポイントがHTTP %1$dを返しました。</string>
     <string name="custom_server_error_response_too_large">ディスカバリドキュメントが許可されたサイズを超えています。</string>

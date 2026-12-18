@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.local
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -188,9 +189,9 @@ internal data class ProfileJson(
         usesPrimaryAddons = usesPrimaryAddons,
         usesPrimaryPlugins = usesPrimaryPlugins,
         avatarId = avatarId,
-        avatarUrl = avatarUrl,
+        avatarUrl = RoosterEndpoints.profileImage(avatarUrl),
         profileBackgroundId = profileBackgroundId,
-        profileBackgroundUrl = profileBackgroundUrl
+        profileBackgroundUrl = RoosterEndpoints.profileImage(profileBackgroundUrl)
     )
 
     companion object {

@@ -2416,8 +2416,8 @@
     <string name="official_server_description">תנותק מהשרת המותאם אישית והאפליקציה תופעל מחדש עם השירות הרשמי.</string>
     <string name="official_server_action">שימוש בשרת הרשמי</string>
     <string name="custom_server_error_invalid_url">יש להזין כתובת Backend חוקית מסוג HTTP או HTTPS.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc הוא השרת הרשמי והוא כבר נבחר.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc הוא השרת הרשמי. יש לסגור את החלון ולבחור באפשרות \"שימוש בשרת הרשמי\" כדי לחזור אליו.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app הוא השרת הרשמי והוא כבר נבחר.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app הוא השרת הרשמי. יש לסגור את החלון ולבחור באפשרות \"שימוש בשרת הרשמי\" כדי לחזור אליו.</string>
     <string name="custom_server_error_connection">לא ניתן להגיע לנקודת הקצה של ה-Discovery. יש לבדוק את הכתובת ואת זמינות השרת.</string>
     <string name="custom_server_error_http">נקודת הקצה של ה-Discovery החזירה HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">מסמך ה-Discovery גדול מהמותר.</string>

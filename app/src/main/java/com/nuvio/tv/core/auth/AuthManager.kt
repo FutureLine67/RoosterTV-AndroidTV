@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.auth
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -692,7 +693,7 @@ class AuthManager @Inject constructor(
             val owner = checkNotNull(currentUserId)
             val session = checkNotNull(auth.currentSessionOrNull())
             val server = serverConfiguration.backendUrl.trimEnd('/')
-            require(server == "https://roostertv-api.nolanslab.cc" && session.user?.id == owner)
+            require(RoosterEndpoints.isOfficialApi(server) && session.user?.id == owner)
             require(uri.scheme == "content" && profileId > 0)
             val resolver = context.contentResolver
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }

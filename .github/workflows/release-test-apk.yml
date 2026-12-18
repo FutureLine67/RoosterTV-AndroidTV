@@ -41,10 +41,10 @@ jobs:
             fi
             "$sdkmanager" --install "cmake;3.22.1"
           fi
-          printf '%s\n' 'NUVIO_SUPABASE_URL=https://roostertv-api.nolanslab.cc' \
+          printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.roostertv.app' \
             "NUVIO_SUPABASE_ANON_KEY=$BACKEND_KEY" \
-            'TV_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/tv-login' \
-            'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv-api.nolanslab.cc/link' > local.properties
+            'TV_LOGIN_WEB_BASE_URL=https://roostertv.app/link' \
+            'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv.app/link' > local.properties
           cp local.properties local.dev.properties
           chmod +x gradlew
           # Share a single heap across Kotlin compilation and D8 dex merging.

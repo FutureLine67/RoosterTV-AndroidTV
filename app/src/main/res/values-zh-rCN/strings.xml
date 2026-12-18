@@ -2111,8 +2111,8 @@
     <string name="official_server_description">您将登出自定义服务器，应用将重启并连接到官方服务。</string>
     <string name="official_server_action">使用官方服务器</string>
     <string name="custom_server_error_invalid_url">请输入有效的 HTTP 或 HTTPS 后端网址。</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc 是官方服务器，且已被选中。</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc 是官方服务器。关闭此对话框并选择「使用官方服务器」以切换回去。</string>
+    <string name="custom_server_error_official_active">api.roostertv.app 是官方服务器，且已被选中。</string>
+    <string name="custom_server_error_official_available">api.roostertv.app 是官方服务器。关闭此对话框并选择「使用官方服务器」以切换回去。</string>
     <string name="custom_server_error_connection">无法访问发现端点。请检查网址和服务器可用性。</string>
     <string name="custom_server_error_http">发现端点返回 HTTP %1$d。</string>
     <string name="custom_server_error_response_too_large">发现文档超出允许的大小。</string>

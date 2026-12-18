@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.di
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.content.Context
 import android.util.Log
 import com.nuvio.tv.BuildConfig
@@ -511,7 +512,7 @@ object NetworkModule {
     @Named("supporters")
     fun provideSupportersRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
-            .baseUrl(normalizedBaseUrl(BuildConfig.SUPPORTERS_API_BASE_URL, "https://roostertv.nolanslab.cc/"))
+            .baseUrl(normalizedBaseUrl(RoosterEndpoints.support(BuildConfig.SUPPORTERS_API_BASE_URL, api = true), "https://api.roostertv.app/"))
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()

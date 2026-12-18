@@ -2344,8 +2344,8 @@
     <string name="official_server_description">A tua sessão no servidor personalizado será terminada e a aplicação será reiniciada com o serviço oficial.</string>
     <string name="official_server_action">Usar servidor oficial</string>
     <string name="custom_server_error_invalid_url">Introduz um URL de backend HTTP ou HTTPS válido.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc é o servidor oficial e já está selecionado.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc é o servidor oficial. Fecha este diálogo e escolhe Usar servidor oficial para voltar a mudar.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app é o servidor oficial e já está selecionado.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app é o servidor oficial. Fecha este diálogo e escolhe Usar servidor oficial para voltar a mudar.</string>
     <string name="custom_server_error_connection">Não foi possível aceder ao ponto final de descoberta. Verifica o URL e a disponibilidade do servidor.</string>
     <string name="custom_server_error_http">O ponto final de descoberta devolveu HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">O documento de descoberta é maior do que o permitido.</string>

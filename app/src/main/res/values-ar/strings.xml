@@ -3149,8 +3149,8 @@
     <string name="custom_server_error_missing_configuration">يفتقر مستند الاكتشاف إلى رابط صالح للواجهة الخلفية أو مفتاح قابل للنشر.</string>
     <string name="custom_server_error_no_auth">الخادم لا يوفّر طريقة تسجيل دخول مدعومة.</string>
     <string name="custom_server_error_not_self_hosted">مستند الاكتشاف لا يحدد خادمًا مستضافًا ذاتيًا.</string>
-    <string name="custom_server_error_official_active">‏roostertv-api.nolanslab.cc هو الخادم الرسمي وهو محدد بالفعل.</string>
-    <string name="custom_server_error_official_available">‏roostertv-api.nolanslab.cc هو الخادم الرسمي. أغلق هذه النافذة واختر استخدام الخادم الرسمي للعودة إليه.</string>
+    <string name="custom_server_error_official_active">‏api.roostertv.app هو الخادم الرسمي وهو محدد بالفعل.</string>
+    <string name="custom_server_error_official_available">‏api.roostertv.app هو الخادم الرسمي. أغلق هذه النافذة واختر استخدام الخادم الرسمي للعودة إليه.</string>
     <string name="custom_server_error_response_too_large">مستند الاكتشاف أكبر من الحجم المسموح.</string>
     <string name="custom_server_error_service">مستند الاكتشاف ليس لهذا التطبيق.</string>
     <string name="custom_server_error_version">هذه النسخة من مستند الاكتشاف غير مدعومة.</string>

@@ -2369,8 +2369,8 @@
     <string name="official_server_description">Vei fi deconectat de la serverul personalizat, iar aplicația va reporni cu serviciul oficial.</string>
     <string name="official_server_action">Folosește serverul oficial</string>
     <string name="custom_server_error_invalid_url">Introdu un URL de backend HTTP sau HTTPS valid.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc este serverul oficial și este deja selectat.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc este serverul oficial. Închide acest dialog și alege Folosește serverul oficial pentru a reveni.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app este serverul oficial și este deja selectat.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app este serverul oficial. Închide acest dialog și alege Folosește serverul oficial pentru a reveni.</string>
     <string name="custom_server_error_connection">Nu s-a putut contacta punctul de descoperire. Verifică URL-ul și disponibilitatea serverului.</string>
     <string name="custom_server_error_http">Punctul de descoperire a returnat HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Documentul de descoperire depășește dimensiunea permisă.</string>

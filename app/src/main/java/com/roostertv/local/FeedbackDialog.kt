@@ -34,7 +34,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 
-private const val endpoint = "https://roostertv.nolanslab.cc/api/feedback"
+private const val endpoint = "https://api.roostertv.app/api/feedback"
 private val feedbackClient by lazy {
     okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .callTimeout(18, java.util.concurrent.TimeUnit.SECONDS).build()

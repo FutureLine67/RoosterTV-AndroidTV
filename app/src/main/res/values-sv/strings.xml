@@ -1731,8 +1731,8 @@
     <string name="official_server_description">Du loggas ut från den egna servern och appen startas om med den officiella tjänsten.</string>
     <string name="official_server_action">Använd den officiella servern</string>
     <string name="custom_server_error_invalid_url">Ange en giltig HTTP- eller HTTPS-adress till servertjänsten.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc är den officiella servern och används redan.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc är den officiella servern. Stäng dialogrutan och välj Använd den officiella servern för att byta tillbaka.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app är den officiella servern och används redan.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app är den officiella servern. Stäng dialogrutan och välj Använd den officiella servern för att byta tillbaka.</string>
     <string name="custom_server_error_connection">Det gick inte att nå serverns identifieringstjänst. Kontrollera adressen och att servern är tillgänglig.</string>
     <string name="custom_server_error_http">Serverns identifieringstjänst svarade med HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Serverns identifieringsdokument är större än tillåtet.</string>

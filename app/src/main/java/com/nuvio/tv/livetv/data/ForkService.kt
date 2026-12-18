@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.data
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import com.nuvio.tv.BuildConfig
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -10,7 +11,7 @@ import okhttp3.Interceptor
  * without the key keeps using the old addresses (/v1/ sync and the public nuvio-data files).
  */
 internal object ForkService {
-    const val URL = "https://roostertv-api.nolanslab.cc/functions/v1/livetv-cloud"
+    const val URL = "${RoosterEndpoints.API}/functions/v1/livetv-cloud"
     const val HEADER = "X-App-Key"
 
     private const val PUBLIC_DATA = "https://raw.githubusercontent.com/homelessbrian/nuvio-data/main/"

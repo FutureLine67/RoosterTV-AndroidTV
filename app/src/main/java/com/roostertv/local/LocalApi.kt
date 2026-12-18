@@ -13,7 +13,7 @@ internal suspend fun loadLocal(profile: Int, zip: String?, token: String?): Mark
     require(zip == null || Regex("[0-9]{5}").matches(zip))
     val session = buildJsonObject { put("access_token", token) }.toString()
     val cookie = "rooster_site_session=" + Base64.UrlSafe.encode(session.encodeToByteArray()).trimEnd('=')
-    val url = "https://roostertv.nolanslab.cc/api/account/local-channels?profile=$profile" +
+    val url = "https://api.roostertv.app/api/account/local-channels?profile=$profile" +
         if (zip == null) "" else "&zip=$zip"
     val (status, body) = getMarket(url, cookie)
     when (status) {

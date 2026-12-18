@@ -2425,8 +2425,8 @@
     <string name="official_server_description">Bićete odjavljeni sa sopstvenog servera i aplikacija će se ponovo pokrenuti sa zvaničnim servisom.</string>
     <string name="official_server_action">Koristi zvanični server</string>
     <string name="custom_server_error_invalid_url">Unesite validan HTTP ili HTTPS Backend URL.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc je zvanični server i već je izabran.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc je zvanični server. Zatvorite ovaj prozor i izaberite Koristi zvanični server da biste se vratili.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app je zvanični server i već je izabran.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app je zvanični server. Zatvorite ovaj prozor i izaberite Koristi zvanični server da biste se vratili.</string>
     <string name="custom_server_error_connection">Nije moguće pristupiti krajnjoj tački za otkrivanje (discovery endpoint). Proverite URL i dostupnost servera.</string>
     <string name="custom_server_error_http">Krajnja tačka za otkrivanje je vratila HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Dokument o otkrivanju je veći od dozvoljenog.</string>

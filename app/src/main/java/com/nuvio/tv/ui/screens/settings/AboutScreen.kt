@@ -182,7 +182,7 @@ fun AboutSettingsContent(
                                 onClick = {
                                     val intent = Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://roostertv.nolanslab.cc/privacy")
+                                        Uri.parse("https://roostertv.app/privacy")
                                     )
                                     context.startActivity(intent)
                                 }

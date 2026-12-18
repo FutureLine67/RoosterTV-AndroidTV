@@ -92,7 +92,7 @@ internal fun ActiveProfileDialog(vm: ProfileSelectionViewModel = hiltViewModel()
                 Text("Profile Settings · ${profile.name}", color = NuvioTheme.colors.TextPrimary)
                 Text(if (saving) "Syncing…" else result, color = NuvioTheme.colors.TextSecondary)
                 if (phone) {
-                    val link = "https://roostertv.nolanslab.cc/account/#avatar-$active"
+                    val link = "https://roostertv.app/account/#avatar-$active"
                     Image(remember(link) { QrCodeGenerator.generate(link).asImageBitmap() },
                         "Open profile on phone", Modifier.size(160.dp))
                     Text(link, color = Color.White)

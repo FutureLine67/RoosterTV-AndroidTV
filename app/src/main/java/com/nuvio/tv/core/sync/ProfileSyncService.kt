@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sync
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.core.auth.AuthManager
@@ -210,9 +211,9 @@ class ProfileSyncService @Inject constructor(
                         usesPrimaryAddons = entry.usesPrimaryAddons,
                         usesPrimaryPlugins = entry.usesPrimaryPlugins,
                         avatarId = entry.avatarId,
-                        avatarUrl = entry.avatarUrl,
+                        avatarUrl = RoosterEndpoints.profileImage(entry.avatarUrl),
                         profileBackgroundId = entry.profileBackgroundId,
-                        profileBackgroundUrl = entry.profileBackgroundUrl
+                        profileBackgroundUrl = RoosterEndpoints.profileImage(entry.profileBackgroundUrl)
                     )
                 }
 

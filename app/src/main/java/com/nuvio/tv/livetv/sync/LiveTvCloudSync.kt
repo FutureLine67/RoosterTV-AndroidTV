@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.sync
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import com.nuvio.tv.livetv.data.ForkService
 import android.content.Context
 import androidx.annotation.StringRes
@@ -26,7 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -104,9 +104,7 @@ class LiveTvCloudSync @Inject constructor(
     private val json = "application/json; charset=utf-8".toMediaType()
 
     private val available: Boolean =
-        serverConfiguration.backendUrl.toHttpUrlOrNull()?.host
-            ?.let { it.equals("roostertv-api.nolanslab.cc", ignoreCase = true) }
-            ?: false
+        RoosterEndpoints.isOfficialApi(serverConfiguration.backendUrl)
 
     private val _state = MutableStateFlow(
         CloudSyncState(available = available, lastSyncMs = store.getLong(KEY_LAST_SYNC, 0L))
@@ -799,7 +797,7 @@ class LiveTvCloudSync @Inject constructor(
 
     companion object {
         /** Our own small service (the livetv-cloud Worker). */
-        const val CLOUD_URL = "https://roostertv-api.nolanslab.cc/functions/v1/livetv-cloud"
+        const val CLOUD_URL = ForkService.URL
         private const val KEY_ENABLED = "enabled_"
         private const val KEY_DECLINED = "declined_"
         private const val KEY_BASE_USER = "base_user"

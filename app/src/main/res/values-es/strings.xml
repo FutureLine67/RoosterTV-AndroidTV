@@ -2258,8 +2258,8 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="official_server_description">Se cerrará tu sesión en el servidor personalizado y la aplicación se reiniciará con el servicio oficial.</string>
     <string name="official_server_action">Usar servidor oficial</string>
     <string name="custom_server_error_invalid_url">Introduce una URL de backend HTTP o HTTPS válida.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc es el servidor oficial y ya está seleccionado.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc es el servidor oficial. Cierra este diálogo y elige Usar servidor oficial para volver a él.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app es el servidor oficial y ya está seleccionado.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app es el servidor oficial. Cierra este diálogo y elige Usar servidor oficial para volver a él.</string>
     <string name="custom_server_error_connection">No se pudo contactar con el endpoint de descubrimiento. Comprueba la URL y la disponibilidad del servidor.</string>
     <string name="custom_server_error_http">El endpoint de descubrimiento devolvió HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">El documento de descubrimiento es más grande de lo permitido.</string>

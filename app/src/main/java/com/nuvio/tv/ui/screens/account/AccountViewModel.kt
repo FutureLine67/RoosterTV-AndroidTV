@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -303,7 +304,15 @@ class AccountViewModel @Inject constructor(
                 legacyRedirectBaseUrl = serverConfiguration.tvLoginWebBaseUrl.orEmpty(),
                 traceId = traceId
             ).fold(
-                onSuccess = { result ->
+                onSuccess = { response ->
+                    val result = if (RoosterEndpoints.isOfficialApi(serverConfiguration.backendUrl)) {
+                        response.copy(
+                            verificationUri = RoosterEndpoints.LINK,
+                            verificationUriComplete = RoosterEndpoints.approvalUrl(
+                                response.verificationUriComplete, response.userCode
+                            )
+                        )
+                    } else response
                     val expiresAtMillis = parseTimestampMillis(result.expiresAt)
                     if (result.deviceCode.isBlank() || result.userCode.isBlank() || result.verificationUriComplete.isBlank()) {
                         Log.w(TAG, "QR_LOGIN[$traceId] start_device_login_session returned incomplete data deviceCodeBlank=${result.deviceCode.isBlank()} userCodeBlank=${result.userCode.isBlank()} urlBlank=${result.verificationUriComplete.isBlank()}")

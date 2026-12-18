@@ -3114,8 +3114,8 @@
     <string name="official_server_description">Zostaniesz wylogowany z własnego serwera, a aplikacja uruchomi się ponownie z oficjalną usługą.</string>
     <string name="official_server_action">Użyj oficjalnego serwera</string>
     <string name="custom_server_error_invalid_url">Wprowadź prawidłowy adres URL HTTP lub HTTPS Backendu.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc to oficjalny serwer i jest już wybrany.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc to oficjalny serwer. Zamknij to okno i wybierz Użyj oficjalnego serwera, aby przełączyć z powrotem.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app to oficjalny serwer i jest już wybrany.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app to oficjalny serwer. Zamknij to okno i wybierz Użyj oficjalnego serwera, aby przełączyć z powrotem.</string>
     <string name="custom_server_error_connection">Nie można połączyć się z punktem wykrywania. Sprawdź URL i dostępność serwera.</string>
     <string name="custom_server_error_http">Punkt wykrywania zwrócił HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Dokument wykrywania jest większy niż dozwolone.</string>

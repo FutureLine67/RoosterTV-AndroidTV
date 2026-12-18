@@ -701,7 +701,7 @@ class PartyRepository @Inject constructor(
             maxMembers = info.maxMembers,
             connected = false,
             hostOnly = info.hostOnly,
-            inviteLink = if (serverConfiguration.isCustom) "roostertv://party/${info.code}" else "https://roostertv.nolanslab.cc/party/${info.code}",
+            inviteLink = if (serverConfiguration.isCustom) "roostertv://party/${info.code}" else "https://roostertv.app/party/${info.code}",
         )
     }
 

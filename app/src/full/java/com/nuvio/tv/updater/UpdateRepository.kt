@@ -12,7 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-private const val TV_RELEASE_BASE = "https://roostertv.nolanslab.cc/downloads/tv/"
+private const val TV_RELEASE_BASE = "https://roostertv.app/downloads/tv/"
 
 // The tag also survives restarts in the existing download and install state.
 internal fun compareInstalledTvRelease(tag: String): Int {
