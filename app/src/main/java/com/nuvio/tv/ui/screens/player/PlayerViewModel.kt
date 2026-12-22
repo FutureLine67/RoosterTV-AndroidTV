@@ -40,8 +40,19 @@ import com.nuvio.tv.data.local.TrailerSettingsDataStore
 import com.nuvio.tv.data.local.WatchedSeriesStateHolder
 import com.nuvio.tv.data.repository.TraktRelatedService
 import com.nuvio.tv.data.trailer.TrailerService
+import com.nuvio.tv.connect.ConnectCoordinator
+import com.nuvio.tv.connect.ConnectNextOffer
+import com.nuvio.tv.connect.ConnectNextRules
+import com.nuvio.tv.connect.ConnectPlaybackBridge
+import com.nuvio.tv.connect.ConnectPlaybackEvent
+import com.nuvio.tv.connect.ConnectPlayerControls
+import com.nuvio.tv.connect.ConnectPolicy
+import com.nuvio.tv.connect.ConnectTrackItem
+import com.nuvio.tv.connect.ConnectTrackSet
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -105,7 +116,8 @@ class PlayerViewModel @Inject constructor(
     private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
     watchStatsRepository: com.nuvio.tv.data.watchstats.WatchStatsRepository,
     partyRepository: com.nuvio.tv.core.party.PartyRepository,
-    profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    private val connectCoordinator: ConnectCoordinator,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -165,7 +177,29 @@ class PlayerViewModel @Inject constructor(
 
     init {
         controller.bindParty()
+        initConnectPlaybackBridge()
     }
+
+    private var connectEnded = false
+    private var connectFirstFrame = false
+    private var connectTrackRevision = 0
+    private var connectTrackSignature = ""
+    private var connectLastState = ""
+    private var connectLastPos = 0L
+    private var connectLastTickMs = 0L
+    private var connectLastSampleMs = 0L
+    private var connectLastTrackChangeMs = 0L
+    private var connectNextRef: String? = null
+    private var connectNextContentJson: String? = null
+    private var connectNextTitle: String? = null
+    private var connectNextRequiresConsent = false
+    private var connectNextOffered = false
+    private var connectNextDismissed = false
+    private var connectNextCountdownEndMs = 0L
+    private var connectNextLastCountdown = -1
+    private var connectAdvanceInFlight = false
+    private var connectProfileId: Int? = null
+    private var connectProfileCommitRequested = false
 
     val party: com.nuvio.tv.core.party.PartyRepository
         get() = controller.party
@@ -239,6 +273,7 @@ class PlayerViewModel @Inject constructor(
         controller.capturePlaybackMemorySnapshot()
 
     fun stopAndRelease() {
+        finishConnectPlaybackIfNeeded()
         postPlayRecommendationController.stop()
         // Let go of the picture before the player is shut down. On some boxes (Xiaomi and
         // other Amlogic ones) a video view still tied to a shut-down player keeps its picture
@@ -327,6 +362,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        finishConnectPlaybackIfNeeded()
         postPlayRecommendationController.stop()
         controller.onCleared()
         // Allow the trailer player to be re-created when returning to home screen.
@@ -443,5 +479,445 @@ class PlayerViewModel @Inject constructor(
             }
             onResult(launched)
         }
+    }
+
+    // ---- Rooster TV Connect real playback bridge -------------------------
+
+    private fun connectTracks(state: PlayerUiState): ConnectTrackSet {
+        val audio = state.audioTracks.mapIndexed { index, track ->
+            ConnectTrackItem(
+                id = "a-$index",
+                label = track.name.trim().takeIf { it.isNotEmpty() }?.take(64),
+                language = track.language?.trim()?.takeIf { it.isNotEmpty() }?.take(32),
+                selected = state.selectedAudioTrackIndex == index ||
+                    (state.selectedAudioTrackIndex < 0 && track.isSelected)
+            )
+        }
+        val subtitlesOn = state.selectedAddonSubtitle == null
+        val subtitles = state.subtitleTracks.mapIndexed { index, track ->
+            ConnectTrackItem(
+                id = "s-$index",
+                label = track.name.trim().takeIf { it.isNotEmpty() }?.take(64),
+                language = track.language?.trim()?.takeIf { it.isNotEmpty() }?.take(32),
+                selected = subtitlesOn && (state.selectedSubtitleTrackIndex == index ||
+                    (state.selectedSubtitleTrackIndex < 0 && track.isSelected))
+            )
+        }
+        return ConnectTrackSet(audio = audio, subtitles = subtitles)
+    }
+
+    private fun connectTrackSignature(tracks: ConnectTrackSet, state: PlayerUiState): String =
+        buildString {
+            append(state.selectedAudioTrackIndex).append('|')
+            append(state.selectedSubtitleTrackIndex).append('|')
+            append(state.selectedAddonSubtitle?.id ?: "").append('|')
+            tracks.audio.forEach { append(it.id).append(if (it.selected) '+' else '-') }
+            append('|')
+            tracks.subtitles.forEach { append(it.id).append(if (it.selected) '+' else '-') }
+        }
+
+    private fun initConnectPlaybackBridge() {
+        val connectSession = controller.connectSessionId ?: return
+        val connectItem = controller.connectItemId ?: return
+        if (!controller.connectManagedPlayback) return
+        val controls = object : ConnectPlayerControls {
+            override val sessionId: String = connectSession
+            override val itemId: String = connectItem
+
+            override fun setPaused(paused: Boolean): Boolean {
+                val state = controller.uiState.value
+                if (state.playbackEnded) return false
+                if (state.isPlaying == !paused && !state.isBuffering) return true
+                controller.onEvent(PlayerEvent.OnSetPlaybackPaused(paused), showPlaybackControls = false)
+                return true
+            }
+
+            override fun seekTo(positionMs: Long): Boolean {
+                if (positionMs < 0L) return false
+                val timeline = controller.playbackTimeline.value
+                val target = ConnectPolicy.clampSeek(
+                    positionMs,
+                    timeline.duration.takeIf { it > 0L }
+                )
+                controller.onEvent(PlayerEvent.OnSeekTo(target), showPlaybackControls = false)
+                return true
+            }
+
+            override fun setAudioTrack(trackId: String): Boolean {
+                val state = controller.uiState.value
+                val index = state.audioTracks.indices.firstOrNull { "a-$it" == trackId } ?: return false
+                controller.onEvent(PlayerEvent.OnSelectAudioTrack(index), showPlaybackControls = false)
+                return true
+            }
+
+            override fun setSubtitleTrack(trackId: String?): Boolean {
+                if (trackId == null || trackId == "off") {
+                    controller.onEvent(PlayerEvent.OnDisableSubtitles, showPlaybackControls = false)
+                    return true
+                }
+                val state = controller.uiState.value
+                val index = state.subtitleTracks.indices.firstOrNull { "s-$it" == trackId } ?: return false
+                controller.onEvent(PlayerEvent.OnSelectSubtitleTrack(index), showPlaybackControls = false)
+                return true
+            }
+
+            override fun goLive(): Boolean {
+                val timeline = controller.playbackTimeline.value
+                if (!timeline.isLive) return false
+                if (timeline.duration > 0L) {
+                    controller.onEvent(PlayerEvent.OnSeekTo(timeline.duration), showPlaybackControls = false)
+                }
+                return true
+            }
+
+            override fun showInfo(show: Boolean): Boolean {
+                controller.onEvent(
+                    if (show) PlayerEvent.OnShowStreamInfo else PlayerEvent.OnDismissStreamInfo,
+                    showPlaybackControls = false
+                )
+                return true
+            }
+
+            override fun cancelNext(): Boolean {
+                controller.onEvent(PlayerEvent.OnDismissNextEpisodeCard, showPlaybackControls = false)
+                return dismissConnectNext()
+            }
+
+            override fun setRate(rate: Float): Boolean {
+                if (!rate.isFinite() || rate <= 0f) return false
+                val clamped = rate.coerceIn(0.25f, 2.0f)
+                controller.onEvent(PlayerEvent.OnSetPlaybackSpeed(clamped), showPlaybackControls = false)
+                return true
+            }
+
+            override fun stop(): Boolean {
+                stopAndRelease()
+                ConnectPlaybackBridge.requestClose()
+                return true
+            }
+        }
+        val nextMeta = ConnectPlaybackBridge.consumePendingNext(connectSession, connectItem)
+        connectNextRef = nextMeta?.ref?.takeIf { it.isNotBlank() }
+        connectNextContentJson = nextMeta?.contentJson?.takeIf { it.isNotBlank() }
+        connectNextTitle = nextMeta?.previewTitle?.takeIf { it.isNotBlank() }
+        val activeConnectSession = connectCoordinator.state.value.activeSession
+            ?.takeIf { it.sessionId == connectSession && it.itemId == connectItem }
+        val connectIsGuest = controller.connectGuestPlayback || activeConnectSession?.isGuest == true
+        connectProfileId = com.nuvio.tv.connect.ConnectOwnershipRules.eventProfileId(
+            isGuest = connectIsGuest,
+            ownerKind = if (connectIsGuest) "guest" else "member",
+            effectiveProfileId = if (connectIsGuest) null else controller.profileId.takeIf { it > 0 }
+        )
+        connectNextRequiresConsent = ConnectNextRules.requiresLocalConsent(
+            activeConnectSession?.sourceMode.orEmpty(),
+            connectIsGuest
+        )
+        ConnectPlaybackBridge.activeControls = controls
+        viewModelScope.launch {
+            try {
+                monitorConnectPlayback(connectSession, connectItem)
+            } finally {
+                if (ConnectPlaybackBridge.activeControls === controls) {
+                    ConnectPlaybackBridge.activeControls = null
+                }
+            }
+        }
+    }
+
+    private fun reportConnectNextEvent(eventName: String) {
+        val sessionId = controller.connectSessionId ?: return
+        val itemId = controller.connectItemId ?: return
+        val state = controller.uiState.value
+        val timeline = controller.playbackTimeline.value
+        val pos = (controller.currentPlaybackPositionMs() ?: timeline.currentPosition).coerceAtLeast(0L)
+        val duration = controller.currentPlaybackDurationMs()?.takeIf { it > 0L }
+            ?: timeline.duration.takeIf { it > 0L }
+            ?: controller.lastKnownDuration.takeIf { it > 0L }
+        val eventState = if (connectLastState == "paused") "paused" else "playing"
+        connectCoordinator.report(
+            ConnectPlaybackEvent(
+                sessionId = sessionId, itemId = itemId, state = eventState, event = eventName,
+                positionMs = pos, durationMs = duration, seekable = !timeline.isLive,
+                trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = connectTracks(state),
+                profileId = connectProfileId
+            )
+        )
+    }
+
+    /** Local "Keep watching" or remote cancelNext hides Up Next and reports the dismissal. */
+    private fun dismissConnectNext(): Boolean {
+        if (connectNextRef == null && !connectNextOffered && ConnectPlaybackBridge.upNext.value == null) {
+            return false
+        }
+        val hadOffer = connectNextOffered || ConnectPlaybackBridge.upNext.value != null
+        connectNextDismissed = true
+        connectNextOffered = false
+        connectNextCountdownEndMs = 0L
+        ConnectPlaybackBridge.clearUpNext()
+        if (hadOffer) reportConnectNextEvent("nextDismissed")
+        return true
+    }
+
+    /** Explicit local Play next press. This is the fresh consent for guest/host sessions. */
+    fun dismissConnectNextOffer() {
+        dismissConnectNext()
+    }
+
+    /** D-pad Play next from the Connect Up Next card. */
+    fun advanceConnectNext() {
+        if (connectAdvanceInFlight) return
+        if (connectNextRef.isNullOrBlank() || connectNextContentJson.isNullOrBlank()) return
+        connectAdvanceInFlight = true
+        connectNextOffered = false
+        connectNextCountdownEndMs = 0L
+        ConnectPlaybackBridge.clearUpNext()
+        viewModelScope.launch {
+            val advanced = connectCoordinator.advanceToNext(localConsent = true)
+            connectAdvanceInFlight = false
+            if (!advanced) {
+                connectNextOffered = false
+                connectNextDismissed = false
+            }
+        }
+    }
+
+    private fun clearConnectNextLocal() {
+        connectNextOffered = false
+        connectNextCountdownEndMs = 0L
+        ConnectPlaybackBridge.clearUpNext()
+    }
+
+    private suspend fun monitorConnectPlayback(sessionId: String, itemId: String) {
+        var pendingSeekTarget: Long? = null
+        var pendingSeekAtMs = 0L
+        while (true) {
+            delay(200)
+            if (connectEnded) return
+            val state = controller.uiState.value
+            val timeline = controller.playbackTimeline.value
+            val now = System.currentTimeMillis()
+            val pos = (controller.currentPlaybackPositionMs() ?: timeline.currentPosition).coerceAtLeast(0L)
+            val duration = controller.currentPlaybackDurationMs()?.takeIf { it > 0L }
+                ?: timeline.duration.takeIf { it > 0L }
+                ?: controller.lastKnownDuration.takeIf { it > 0L }
+            val seekable = !timeline.isLive
+            val tracks = connectTracks(state)
+            val signature = connectTrackSignature(tracks, state)
+
+            if (state.playbackEnded && !connectEnded) {
+                connectEnded = true
+                clearConnectNextLocal()
+                if (connectFirstFrame) {
+                    connectCoordinator.report(
+                        ConnectPlaybackEvent(
+                            sessionId = sessionId, itemId = itemId, state = "ended", event = "ended",
+                            positionMs = pos, durationMs = duration, seekable = seekable,
+                            trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = tracks,
+                            profileId = connectProfileId
+                        )
+                    )
+                }
+                connectCoordinator.endPlayback(sessionId, itemId, "ended", pos, duration, "ended")
+                return
+            }
+            if (!state.error.isNullOrBlank() && !connectEnded) {
+                connectEnded = true
+                clearConnectNextLocal()
+                if (connectFirstFrame) {
+                    connectCoordinator.report(
+                        ConnectPlaybackEvent(
+                            sessionId = sessionId, itemId = itemId, state = "ended", event = "error",
+                            positionMs = pos, durationMs = duration, seekable = seekable,
+                            trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = tracks,
+                            profileId = connectProfileId
+                        )
+                    )
+                }
+                connectCoordinator.endPlayback(sessionId, itemId, "error", pos, duration, "ended")
+                return
+            }
+
+            if (!connectFirstFrame) {
+                if (controller.hasRenderedFirstFrame && state.isPlaying) {
+                    connectFirstFrame = true
+                    connectTrackRevision = 1
+                    connectTrackSignature = signature
+                    connectLastState = "playing"
+                    connectLastPos = pos
+                    connectLastTickMs = now
+                    connectLastSampleMs = now
+                    connectCoordinator.report(
+                        ConnectPlaybackEvent(
+                            sessionId = sessionId, itemId = itemId, state = "playing", event = "firstFrame",
+                            positionMs = pos, durationMs = duration, seekable = seekable,
+                            trackRevision = 1, tracks = tracks, profileId = connectProfileId
+                        )
+                    )
+                    if (!connectProfileCommitRequested) {
+                        val profileToCommit = connectProfileId
+                        if (profileToCommit != null) {
+                            connectProfileCommitRequested = true
+                            viewModelScope.launch {
+                                runCatching { profileManager.ensureActiveProfile(profileToCommit) }
+                            }
+                        }
+                    }
+                }
+                continue
+            }
+
+            if (connectNextRef != null) {
+                if (!connectNextOffered && !connectNextDismissed && ConnectNextRules.shouldOfferNext(
+                        hasNext = true,
+                        watchConfirmed = connectFirstFrame,
+                        isLive = timeline.isLive,
+                        durationMs = duration,
+                        positionMs = pos,
+                        alreadyOffered = connectNextOffered,
+                        dismissed = connectNextDismissed
+                    )
+                ) {
+                    connectNextOffered = true
+                    connectNextDismissed = false
+                    connectNextCountdownEndMs = now + ConnectNextRules.COUNTDOWN_MS
+                    connectNextLastCountdown = -1
+                    ConnectPlaybackBridge.showUpNext(
+                        ConnectNextOffer(
+                            sessionId = sessionId,
+                            itemId = itemId,
+                            title = connectNextTitle?.takeIf { it.isNotBlank() } ?: "Next episode",
+                            countdownSec = (ConnectNextRules.COUNTDOWN_MS / 1000L).toInt(),
+                            requiresLocalConsent = connectNextRequiresConsent
+                        )
+                    )
+                    reportConnectNextEvent("nextOffered")
+                } else if (connectNextOffered && ConnectPlaybackBridge.upNext.value != null) {
+                    val remaining = connectNextCountdownEndMs - now
+                    if (remaining <= 0L) {
+                        connectNextOffered = false
+                        connectNextDismissed = true
+                        connectNextCountdownEndMs = 0L
+                        ConnectPlaybackBridge.clearUpNext()
+                        reportConnectNextEvent("nextDismissed")
+                    } else {
+                        val sec = ((remaining + 999L) / 1000L).toInt().coerceAtLeast(1)
+                        if (sec != connectNextLastCountdown) {
+                            connectNextLastCountdown = sec
+                            ConnectPlaybackBridge.upNext.value?.let { offer ->
+                                ConnectPlaybackBridge.showUpNext(offer.copy(countdownSec = sec))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (signature != connectTrackSignature) {
+                connectTrackSignature = signature
+                connectTrackRevision += 1
+                connectCoordinator.report(
+                    ConnectPlaybackEvent(
+                        sessionId = sessionId, itemId = itemId,
+                        state = when { state.isPlaying -> "playing"; state.isBuffering -> "buffering"; else -> "paused" },
+                        event = "trackChanged", positionMs = pos, durationMs = duration,
+                        seekable = seekable, trackRevision = connectTrackRevision, tracks = tracks,
+                        profileId = connectProfileId
+                    )
+                )
+            }
+
+            val desired = when {
+                state.playbackEnded || !state.error.isNullOrBlank() -> "ended"
+                state.isBuffering && connectLastState != "paused" -> "buffering"
+                state.isPlaying -> "playing"
+                else -> "paused"
+            }
+            if (desired != connectLastState && !(desired == "buffering" && connectLastState == "paused")) {
+                val eventName = when (desired) {
+                    "playing" -> "playing"
+                    "paused" -> "paused"
+                    "buffering" -> "buffering"
+                    else -> "ended"
+                }
+                connectLastState = desired
+                connectCoordinator.report(
+                    ConnectPlaybackEvent(
+                        sessionId = sessionId, itemId = itemId, state = desired, event = eventName,
+                        positionMs = pos, durationMs = duration, seekable = seekable,
+                        trackRevision = connectTrackRevision, tracks = tracks,
+                        profileId = connectProfileId
+                    )
+                )
+                connectLastSampleMs = now
+            }
+
+            val expected = connectLastPos +
+                if (connectLastState == "playing") (now - connectLastTickMs).coerceAtLeast(0L) else 0L
+            if (pendingSeekTarget == null &&
+                kotlin.math.abs(pos - connectLastPos) > 1800L &&
+                kotlin.math.abs(pos - expected) > 1800L &&
+                now - connectLastTickMs < 2000L
+            ) {
+                pendingSeekTarget = pos
+                pendingSeekAtMs = now
+            } else if (pendingSeekTarget != null) {
+                val target = pendingSeekTarget
+                if (kotlin.math.abs(pos - target) <= 180L && now - pendingSeekAtMs >= 450L) {
+                    pendingSeekTarget = null
+                    connectCoordinator.report(
+                        ConnectPlaybackEvent(
+                            sessionId = sessionId, itemId = itemId,
+                            state = if (connectLastState == "ended") "paused" else connectLastState,
+                            event = "seekSettled", positionMs = pos, durationMs = duration,
+                            seekable = seekable, trackRevision = connectTrackRevision, tracks = tracks,
+                            profileId = connectProfileId
+                        )
+                    )
+                    connectLastSampleMs = now
+                } else if (now - pendingSeekAtMs > 2500L) {
+                    pendingSeekTarget = pos
+                    pendingSeekAtMs = now
+                }
+            }
+
+            if (now - connectLastSampleMs >= 5000L && connectLastState == "playing") {
+                connectLastSampleMs = now
+                connectCoordinator.report(
+                    ConnectPlaybackEvent(
+                        sessionId = sessionId, itemId = itemId, state = "playing", event = "playing",
+                        positionMs = pos, durationMs = duration, seekable = seekable,
+                        trackRevision = connectTrackRevision, tracks = tracks,
+                        profileId = connectProfileId
+                    )
+                )
+            }
+            connectLastPos = pos
+            connectLastTickMs = now
+        }
+    }
+
+    private fun finishConnectPlaybackIfNeeded() {
+        val sessionId = controller.connectSessionId ?: return
+        val itemId = controller.connectItemId ?: return
+        if (!controller.connectManagedPlayback || connectEnded) return
+        connectEnded = true
+        val state = controller.uiState.value
+        val timeline = controller.playbackTimeline.value
+        val pos = (controller.currentPlaybackPositionMs() ?: timeline.currentPosition).coerceAtLeast(0L)
+        val duration = controller.currentPlaybackDurationMs()?.takeIf { it > 0L }
+            ?: timeline.duration.takeIf { it > 0L }
+            ?: controller.lastKnownDuration.takeIf { it > 0L }
+        val reason = if (state.playbackEnded) "ended" else "stopped"
+        val stateName = if (state.playbackEnded) "ended" else "paused"
+        if (controller.hasRenderedFirstFrame) {
+            connectCoordinator.report(
+                ConnectPlaybackEvent(
+                    sessionId = sessionId, itemId = itemId, state = stateName, event = reason,
+                    positionMs = pos, durationMs = duration, seekable = !timeline.isLive,
+                    trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = connectTracks(state),
+                    profileId = connectProfileId
+                )
+            )
+        }
+        connectCoordinator.endPlayback(sessionId, itemId, reason, pos, duration, stateName)
     }
 }

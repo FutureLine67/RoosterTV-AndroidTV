@@ -2268,17 +2268,24 @@ class LiveTvPreferences @Inject internal constructor(
         }
     }
 
-    /** [addToRecent] false: adult channels, which never go in Recently watched. */
-    suspend fun recordWatched(key: String, addToRecent: Boolean = true) {
+    /**
+     * [addToRecent] false: adult channels, which never go in Recently watched.
+     * [profileId] writes to that exact profile owner; null keeps the active profile behavior.
+     */
+    suspend fun recordWatched(key: String, addToRecent: Boolean = true, profileId: Int? = null) {
         // Last/previous/recent are kept on the original channel, whichever spot was watched.
         val base = ChannelPlacement.baseKeyOf(key)
+        val owner = profileId ?: currentProfile
         store.edit { p ->
-            val last = p[my(Keys.lastChannel)]
-            if (last != null && last != base) p[my(Keys.previousChannel)] = last
-            p[my(Keys.lastChannel)] = base
+            val lastKey = my(Keys.lastChannel, owner)
+            val previousKey = my(Keys.previousChannel, owner)
+            val recentKey = my(Keys.recent, owner)
+            val last = p[lastKey]
+            if (last != null && last != base) p[previousKey] = last
+            p[lastKey] = base
             if (addToRecent) {
-                val recent = decodeStringList(p[my(Keys.recent)]).filter { it != base }
-                p[my(Keys.recent)] = encodeStringList((listOf(base) + recent).take(30))
+                val recent = decodeStringList(p[recentKey]).filter { it != base }
+                p[recentKey] = encodeStringList((listOf(base) + recent).take(30))
             }
         }
     }

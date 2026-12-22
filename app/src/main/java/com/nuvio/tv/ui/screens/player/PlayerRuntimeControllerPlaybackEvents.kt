@@ -8,6 +8,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import com.nuvio.tv.R
+import com.nuvio.tv.connect.ConnectOwnershipRules
 import com.nuvio.tv.core.player.BitrateAwareLoadControl
 import com.nuvio.tv.core.player.DolbyVisionConversionStats
 import com.nuvio.tv.core.player.DolbyVisionMetadataFormatter
@@ -1053,6 +1054,16 @@ internal fun PlayerRuntimeController.handleNaturalPlaybackEnded() {
         return
     }
 
+    if (connectManagedPlayback) {
+        // Connect owns watch history for its sessions and advances only through its own successor flow.
+        // Same-account member playback still reports completion to configured third-party trackers;
+        // guest sessions stay fully isolated from host tracking.
+        if (ConnectOwnershipRules.allowsThirdPartyTracking(isGuest = connectGuestPlayback)) {
+            emitCompletionScrobbleStop(progressPercent = 100f)
+        }
+        resetPostPlayStateAfterPlaybackEnded()
+        return
+    }
     emitAddonPlayerEvent(AddonPlayerAction.STOP)
     emitCompletionScrobbleStop(progressPercent = 100f)
     if (contentType.equals("cloud", ignoreCase = true)) {
@@ -1107,6 +1118,8 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(
     syncRemote: Boolean = true,
     naturalEnd: Boolean = false
 ) {
+    // Connect sessions write history only through the receiver confirmation pipeline.
+    if (connectManagedPlayback) return
     // Another title of the disc, an extra, is not the item's progress.
     if (isPlayingDiscExtra()) return
     // Live TV fork: a recording keeps its own place (kept out of Continue Watching and history).
@@ -1220,6 +1233,9 @@ internal fun PlayerRuntimeController.refreshScrobbleItem() {
 }
 
 internal fun PlayerRuntimeController.buildScrobbleItem(): TrackingMediaReference? {
+    // Same-account member Connect sessions may update configured third-party trackers.
+    // Guest sessions stay fully isolated from host tracker accounts.
+    if (!ConnectOwnershipRules.allowsThirdPartyTracking(isGuest = connectGuestPlayback)) return null
     // Live TV fork: recordings are never sent to Trakt or other trackers.
     if (com.nuvio.tv.livetv.record.RecordingResume.isRecording(contentType)) return null
     val rawContentId = contentId ?: return null

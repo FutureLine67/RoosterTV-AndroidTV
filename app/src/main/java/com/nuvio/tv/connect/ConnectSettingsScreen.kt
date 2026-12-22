@@ -1,0 +1,415 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
+package com.nuvio.tv.connect
+
+import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlinx.coroutines.delay
+
+@Composable
+fun ConnectSettingsScreen(
+    onBack: () -> Unit = {},
+    viewModel: ConnectViewModel = hiltViewModel()
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NuvioTheme.colors.Background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 48.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Rooster TV Connect",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = NuvioTheme.colors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "${state.receiverName} · ${ConnectPolicy.connectionStatusLabel(state.presence)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NuvioTheme.colors.TextSecondary
+                )
+            }
+            ConnectButton(label = "Back", onClick = onBack)
+        }
+
+        if (state.updateRequired) {
+            ConnectCard {
+                Text("Update Rooster TV to use this TV.", color = NuvioTheme.colors.TextPrimary)
+            }
+        }
+
+        if (state.lastError != null) {
+            ConnectCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(state.lastError.orEmpty(), color = NuvioTheme.colors.TextPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ConnectButton(label = "Retry", onClick = viewModel::retry)
+                        ConnectButton(label = "Dismiss", onClick = viewModel::dismissMessage)
+                    }
+                }
+            }
+        }
+
+        // Neutral guest screen until local profile selection clears the gate.
+        if (state.guestGate) {
+            ConnectCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Guest",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = NuvioTheme.colors.TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Choose a profile on this TV to return to household viewing.",
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                    ConnectButton(label = "Choose profile", onClick = viewModel::chooseProfile)
+                }
+            }
+        }
+
+        state.prompt?.let { prompt ->
+            PromptCard(prompt = prompt, armed = state.promptArmed, viewModel = viewModel)
+        }
+
+        state.activeSession?.let { session ->
+            ConnectCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Now on TV", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+                    Text(session.title, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "${session.state.replaceFirstChar { it.uppercase() }} · ${formatPosition(session.positionMs)}",
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                    if (session.isGuest) {
+                        Text(
+                            text = state.guestName?.let { "Guest: $it" } ?: "Guest session",
+                            color = NuvioTheme.colors.TextPrimary
+                        )
+                        ConnectButton(label = "End guest session", onClick = viewModel::endGuestSession)
+                    }
+                    ConnectButton(label = "Stop playback", onClick = viewModel::stopPlayback)
+                }
+            }
+        }
+
+        if (state.activeSession?.isGuest != true && state.guestName != null) {
+            ConnectCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Guest: ${state.guestName}", color = NuvioTheme.colors.TextPrimary, modifier = Modifier.weight(1f))
+                    ConnectButton(label = "End guest session", onClick = viewModel::endGuestSession)
+                }
+            }
+        }
+
+        ConnectCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (state.accountConnected) "Signed in · this TV appears on account phones" else "Guest access only · sign in on the TV to appear on account phones",
+                    color = NuvioTheme.colors.TextSecondary
+                )
+                ChallengeSection(state = state, viewModel = viewModel)
+            }
+        }
+
+        ConnectCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Connected devices", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+                if (state.connectedDevices.isEmpty()) {
+                    Text(
+                        "Phones on the same account appear here automatically. Guests use the code above.",
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                } else {
+                    state.connectedDevices.forEach { device ->
+                        Text("${device.name} · ${device.platform} · ${device.status}", color = NuvioTheme.colors.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel) {
+    val challenge = state.challenge
+    if (challenge == null) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Pair a guest", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+            Text(
+                "A guest enters this code on their phone. Their own account stays on the phone.",
+                color = NuvioTheme.colors.TextSecondary
+            )
+            ConnectButton(label = "Pair a guest", onClick = viewModel::requestPairingCode)
+        }
+        return
+    }
+    var nowTick by remember(challenge.challengeId) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(challenge.challengeId) {
+        val started = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(500)
+            nowTick = started
+        }
+    }
+    val elapsed = (SystemClock.elapsedRealtime() - nowTick).coerceAtLeast(0L)
+    val remaining = ConnectPolicy.remainingMs(challenge.expiresAtMs, challenge.issuedAtServerMs + elapsed)
+    val expired = remaining <= 0L
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Pair a guest", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+        if (expired) {
+            Text("This code expired. Make a fresh code.", color = NuvioTheme.colors.TextSecondary)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                challenge.codeGroups.forEach { group ->
+                    Box(
+                        modifier = Modifier
+                            .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = group,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = NuvioTheme.colors.TextPrimary
+                        )
+                    }
+                }
+                Text("Expires in ${formatCountdown(remaining)}", color = NuvioTheme.colors.TextSecondary)
+            }
+            Text(
+                "Or scan this code: ${challenge.qrPayload.orEmpty()}",
+                color = NuvioTheme.colors.TextSecondary
+            )
+            challenge.qrPayload?.let { payload -> QrCode(payload) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ConnectButton(label = "New code", onClick = viewModel::requestPairingCode)
+            ConnectButton(label = "Cancel", onClick = viewModel::cancelPairingCode)
+        }
+    }
+}
+
+@Composable
+private fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: ConnectViewModel) {
+    val declineFocus = remember(prompt.promptId) { FocusRequester() }
+    LaunchedEffect(prompt.promptId) {
+        runCatching { declineFocus.requestFocus() }
+    }
+    var pin by remember(prompt.promptId) { mutableStateOf("") }
+    var pinError by remember(prompt.promptId) { mutableStateOf<String?>(null) }
+    var verifying by remember(prompt.promptId) { mutableStateOf(false) }
+    ConnectCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = prompt.purposeLabel,
+                style = MaterialTheme.typography.titleLarge,
+                color = NuvioTheme.colors.TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            prompt.title?.let { Text(it, color = NuvioTheme.colors.TextPrimary) }
+            prompt.requesterLabel?.let { label ->
+                Text("From: $label${if (prompt.hasCurrentPlayback) " · current program keeps playing" else ""}", color = NuvioTheme.colors.TextSecondary)
+            }
+            if (prompt.purpose == "hostSource") {
+                Text(
+                    "Access is for this item only. Viewing history stays with the guest.",
+                    color = NuvioTheme.colors.TextSecondary
+                )
+                prompt.scope?.let { Text("Scope: ${if (it == "tv_source") "TV source" else "Stream"}", color = NuvioTheme.colors.TextSecondary) }
+            }
+            if (prompt.purpose == "profileUnlock") {
+                val profileId = prompt.profileId
+                Text(
+                    "Enter this profile's PIN on the TV. PIN digits are never sent to the phone.",
+                    color = NuvioTheme.colors.TextSecondary
+                )
+                if (profileId == null) {
+                    Text(
+                        "This TV cannot verify that profile. Decline this request.",
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                } else {
+                    PinDots(pin.length)
+                    pinError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (verifying) {
+                        Text("Checking PIN…", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+                    }
+                    if (!armed) {
+                        Text("Preparing local confirmation…", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+                    }
+                    ConnectPinPad(
+                        onDigit = { digit ->
+                            if (armed && !verifying && pin.length < 4) {
+                                val next = pin + digit
+                                pin = next
+                                pinError = null
+                                if (next.length == 4) {
+                                    verifying = true
+                                    viewModel.approveProfileUnlock(prompt, next) { error ->
+                                        verifying = false
+                                        if (error != null) {
+                                            pinError = error
+                                            pin = ""
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onBackspace = { if (!verifying && pin.isNotEmpty()) pin = pin.dropLast(1) },
+                        onCancel = { viewModel.decline(prompt, localInputFresh = true) }
+                    )
+                }
+            }
+            if (!armed) {
+                Text("Preparing local confirmation…", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConnectButton(
+                    label = if (prompt.purpose == "replacePlayback") "Keep watching" else "Decline",
+                    enabled = armed,
+                    modifier = Modifier.focusRequester(declineFocus),
+                    onClick = { viewModel.decline(prompt, localInputFresh = true) }
+                )
+                if (prompt.purpose != "profileUnlock") {
+                    ConnectButton(
+                        label = if (prompt.purpose == "hostSource") "Allow for this item" else "Allow",
+                        enabled = armed,
+                        onClick = { viewModel.approve(prompt, localInputFresh = true) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QrCode(payload: String) {
+    val matrix = remember(payload) {
+        runCatching {
+            QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 29, 29)
+        }.getOrNull()
+    } ?: return
+    val size = matrix.width
+    Canvas(modifier = Modifier.size(160.dp).background(Color.White, RoundedCornerShape(6.dp)).padding(6.dp)) {
+        val cell = this.size.width / size
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                if (matrix[x, y]) {
+                    drawRect(
+                        color = Color.Black,
+                        topLeft = Offset(x * cell, y * cell),
+                        size = Size(cell, cell)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectCard(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(12.dp))
+            .padding(18.dp)
+    ) { content() }
+}
+
+@Composable
+private fun ConnectButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = { if (enabled) onClick() },
+        modifier = modifier,
+        colors = CardDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.FocusBackground
+        ),
+        shape = CardDefaults.shape(shape = RoundedCornerShape(10.dp))
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            color = if (enabled) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+private fun formatCountdown(remainingMs: Long): String {
+    val totalSeconds = (remainingMs / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "%d:%02d".format(minutes, seconds)
+}
+
+private fun formatPosition(positionMs: Long): String {
+    val totalSeconds = (positionMs / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
+}

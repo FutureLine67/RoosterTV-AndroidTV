@@ -190,6 +190,10 @@ class PlayerRuntimeController(
     )
 
     internal val navigationArgs = PlayerNavigationArgs.from(savedStateHandle)
+    internal val connectManagedPlayback: Boolean = navigationArgs.connectManaged
+    internal val connectGuestPlayback: Boolean = navigationArgs.connectGuest
+    internal val connectSessionId: String? = navigationArgs.connectSessionId
+    internal val connectItemId: String? = navigationArgs.connectItemId
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title
     internal val streamName: String? = navigationArgs.streamName
@@ -319,8 +323,8 @@ class PlayerRuntimeController(
                     diagnostics.dvConvertEndedAtMs
                 }
             )
-            lastPlaybackDiagnosticsForReport = updated
-            scope.launch {
+            lastPlaybackDiagnosticsForReport = if (connectManagedPlayback) LastPlaybackDiagnostics.EMPTY else updated
+            if (!connectManagedPlayback) scope.launch {
                 runCatching { playerSettingsDataStore.setLastPlaybackDiagnostics(updated) }
             }
         }

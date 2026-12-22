@@ -784,6 +784,7 @@ private fun PlayerRuntimeController.persistSelectedStreamForReuse(
     url: String,
     headers: Map<String, String>
 ) {
+    if (connectManagedPlayback) return
     if (!streamReuseLastLinkEnabled || stream.serverTarget != null) return
 
     val key = streamCacheKey ?: return
@@ -2083,6 +2084,7 @@ internal suspend fun PlayerRuntimeController.resolveDirectDebridStreamIfNeeded(
  * [playNextEpisode] call hits the cache and plays instantly.
  */
 internal fun PlayerRuntimeController.preloadNextEpisodeSources() {
+    if (connectManagedPlayback) return
     if (nextEpisodePreloadTriggered) return
     val nextVideo = nextEpisodeVideo ?: return
     val type = contentType ?: return
@@ -2116,6 +2118,7 @@ internal fun PlayerRuntimeController.cancelNextEpisodePreload() {
 }
 
 internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = false) {
+    if (connectManagedPlayback) return
     if (isPartyControlLocked) {
         if (userInitiated) partyBlocksControl()
         return

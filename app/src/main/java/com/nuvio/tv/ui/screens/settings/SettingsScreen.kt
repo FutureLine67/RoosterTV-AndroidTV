@@ -203,6 +203,7 @@ fun SettingsScreen(
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
     onNavigateToWatchParty: () -> Unit = {},
+    onNavigateToConnect: () -> Unit = {},
     profileViewModel: ProfileSettingsViewModel = hiltViewModel(),
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel(),
     partyViewModel: PartyViewModel = hiltViewModel()
@@ -782,7 +783,8 @@ fun SettingsScreen(
                                 onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                                 onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
                                 onNavigateToWatchParty = onNavigateToWatchParty,
-                                onNavigateToSportsTeams = onNavigateToSportsTeams
+                                onNavigateToSportsTeams = onNavigateToSportsTeams,
+                                onNavigateToConnect = onNavigateToConnect
                             )
                         }
                     }
@@ -949,7 +951,8 @@ fun SettingsScreen(
                         onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                         onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
                         onNavigateToWatchParty = onNavigateToWatchParty,
-                        onNavigateToSportsTeams = onNavigateToSportsTeams
+                        onNavigateToSportsTeams = onNavigateToSportsTeams,
+                                onNavigateToConnect = onNavigateToConnect
                     )
                 }
             }
@@ -986,7 +989,8 @@ private fun SettingsDetailPane(
     onNavigateToSupportersContributors: () -> Unit,
     onNavigateToLicensesAttributions: () -> Unit,
     onNavigateToWatchParty: () -> Unit,
-    onNavigateToSportsTeams: () -> Unit = {}
+    onNavigateToSportsTeams: () -> Unit = {},
+    onNavigateToConnect: () -> Unit = {}
 ) {
     CompositionLocalProvider(LocalSettingsSearchJump provides searchJump) {
     when (selectedCategory) {
@@ -1120,6 +1124,7 @@ private fun SettingsDetailPane(
         SettingsCategory.ACCOUNT -> AccountSettingsInline(
             onManageProfiles = onNavigateToManageProfiles,
             onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
+            onNavigateToConnect = onNavigateToConnect,
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.ACCOUNT]
             } else {
@@ -1210,6 +1215,7 @@ private fun EssentialAdvancedSettingsContent(
 private fun AccountSettingsInline(
     onManageProfiles: () -> Unit,
     onNavigateToAuthQrSignIn: () -> Unit,
+    onNavigateToConnect: () -> Unit,
     initialFocusRequester: FocusRequester?
 ) {
     var sharing by remember { mutableStateOf(false) }
@@ -1231,6 +1237,7 @@ private fun AccountSettingsInline(
             subtitle = stringResource(R.string.settings_account_section_subtitle)
         )
         SettingsActionRow("Profile & Sync", "Profile Settings, devices and backups", onClick = { sharing = true })
+        SettingsActionRow("Rooster TV Connect", "Pair a guest, approve requests and manage connected phones", onClick = onNavigateToConnect)
         SettingsGroupCard(
             modifier = Modifier
                 .fillMaxWidth()

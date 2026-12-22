@@ -164,6 +164,9 @@ class AuthManager @Inject constructor(
             else -> null
         }
 
+    /** Short-lived account bearer for the Connect receiver registration. Never persisted by callers. */
+    fun accessTokenOrNull(): String? = auth.currentAccessTokenOrNull()?.takeIf { it.isNotBlank() }
+
     /**
      * Returns the effective user ID for data operations.
      * For sync-linked devices, this returns the sync owner's user ID.

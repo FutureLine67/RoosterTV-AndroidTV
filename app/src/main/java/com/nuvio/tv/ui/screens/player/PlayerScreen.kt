@@ -227,6 +227,7 @@ fun PlayerScreen(
     onOpenPartyMedia: (PartyMedia) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val connectUpNextOffer by com.nuvio.tv.connect.ConnectPlaybackBridge.upNext.collectAsState()
     // Live TV fork: seek thumbnails (off unless turned on in Settings > Playback).
     PlayerSeekThumbsHook(viewModel)
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
@@ -1425,6 +1426,16 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(1f)
+            )
+        }
+
+        val activeConnectOffer = connectUpNextOffer
+        if (activeConnectOffer != null && uiState.error == null && !postPlayRecommendationState.isVisible) {
+            ConnectUpNextOverlay(
+                offer = activeConnectOffer,
+                onPlayNext = viewModel::advanceConnectNext,
+                onKeepWatching = viewModel::dismissConnectNextOffer,
+                modifier = Modifier.zIndex(2.55f)
             )
         }
 

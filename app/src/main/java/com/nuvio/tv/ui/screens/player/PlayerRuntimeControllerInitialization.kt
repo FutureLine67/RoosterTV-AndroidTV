@@ -246,7 +246,7 @@ internal fun PlayerRuntimeController.initializePlayer(
         val documentDownload = savedDownload && url.startsWith("content://", ignoreCase = true)
         val localDownload = savedDownload && (documentDownload || url.startsWith("file://", ignoreCase = true) ||
             com.nuvio.tv.livetv.ondemand.VodNetworkPlayback.owns(url))
-        val diagnosticHost = if (isStalker) "stalker" else url.safeHost()
+        val diagnosticHost = if (isStalker) "stalker" else if (connectManagedPlayback) "" else url.safeHost()
         if (prepared != null) {
             currentStreamMimeType = prepared.mimeType ?: PlayerMediaSourceFactory.inferMimeType(
                 url = url, filename = currentFilename, responseHeaders = currentStreamResponseHeaders
@@ -571,8 +571,8 @@ internal fun PlayerRuntimeController.initializePlayer(
             var currentDiagnostics = LastPlaybackDiagnostics(
                 timestampMs = System.currentTimeMillis(),
                 host = diagnosticHost,
-                streamUrl = if (isStalker) "" else url,
-                headersJson = if (isStalker) "{}" else org.json.JSONObject(headers).toString(),
+                streamUrl = if (isStalker || connectManagedPlayback) "" else url,
+                headersJson = if (isStalker || connectManagedPlayback) "{}" else org.json.JSONObject(headers).toString(),
                 hdrCapsKnown = dv7AutoResult?.hdrCapsKnown ?: false,
                 displayDv = dv7AutoResult?.displayDv ?: false,
                 displayHdr10 = dv7AutoResult?.displayHdr10 ?: false,
@@ -1602,9 +1602,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                                     vodCacheStats = mediaSourceFactory.vodCacheStatsLabel(context)
                                 )
                                 val endDiagnostics = currentDiagnostics
-                                lastPlaybackDiagnosticsForReport = endDiagnostics
+                                lastPlaybackDiagnosticsForReport = if (connectManagedPlayback) LastPlaybackDiagnostics.EMPTY else endDiagnostics
                                 scope.launch {
-                                    runCatching { playerSettingsDataStore.setLastPlaybackDiagnostics(endDiagnostics) }
+                                    if (!connectManagedPlayback) runCatching { playerSettingsDataStore.setLastPlaybackDiagnostics(endDiagnostics) }
                                 }
                             }
                             // Marks watched + auto-play next only for real episode finishes;
@@ -1938,21 +1938,21 @@ internal fun PlayerRuntimeController.initializePlayer(
                         val errorDiagnostics = currentDiagnostics.copy(
                             rebufferCount = rebufferCount,
                             rebufferTotalMs = rebufferTotalMs,
-                            result = "Error: $detailedError"
+                            result = if (connectManagedPlayback) "Error" else "Error: $detailedError"
                         )
-                        lastPlaybackDiagnosticsForReport = errorDiagnostics
-                        lastPlaybackIssueError = PlaybackIssueErrorInput(
+                        lastPlaybackDiagnosticsForReport = if (connectManagedPlayback) LastPlaybackDiagnostics.EMPTY else errorDiagnostics
+                        if (!connectManagedPlayback) lastPlaybackIssueError = PlaybackIssueErrorInput(
                             displayMessage = detailedError,
                             errorCode = error.errorCode,
                             errorCodeName = error.errorCodeName,
                             exceptionClass = error.javaClass.name,
                             causeClass = error.cause?.javaClass?.name,
-                            causeMessage = if (isStalker) null else error.cause?.message,
+                            causeMessage = if (isStalker || connectManagedPlayback) null else error.cause?.message,
                             httpStatus = error.findInvalidResponseCodeException()?.responseCode
                         )
                         scope.launch {
                             runCatching {
-                                playerSettingsDataStore.setLastPlaybackDiagnostics(errorDiagnostics)
+                                if (!connectManagedPlayback) playerSettingsDataStore.setLastPlaybackDiagnostics(errorDiagnostics)
                             }
                         }
 
@@ -2227,21 +2227,21 @@ internal fun PlayerRuntimeController.initializePlayer(
             if (tryNextStream(displayError)) return@launch
             val diagnostics = LastPlaybackDiagnostics(
                 timestampMs = System.currentTimeMillis(),
-                host = currentStreamUrl.safeHost(),
-                result = "Error: $displayError"
+                host = if (connectManagedPlayback) "" else currentStreamUrl.safeHost(),
+                result = if (connectManagedPlayback) "Error" else "Error: $displayError"
             )
-            lastPlaybackDiagnosticsForReport = diagnostics
-            lastPlaybackIssueError = PlaybackIssueErrorInput(
+            lastPlaybackDiagnosticsForReport = if (connectManagedPlayback) LastPlaybackDiagnostics.EMPTY else diagnostics
+            if (!connectManagedPlayback) lastPlaybackIssueError = PlaybackIssueErrorInput(
                 displayMessage = displayError,
                 errorCode = null,
                 errorCodeName = null,
                 exceptionClass = e.javaClass.name,
                 causeClass = e.cause?.javaClass?.name,
-                causeMessage = if (isStalker) null else e.cause?.message ?: e.message,
+                causeMessage = if (isStalker || connectManagedPlayback) null else e.cause?.message ?: e.message,
                 httpStatus = null
             )
             scope.launch {
-                runCatching { playerSettingsDataStore.setLastPlaybackDiagnostics(diagnostics) }
+                if (!connectManagedPlayback) runCatching { playerSettingsDataStore.setLastPlaybackDiagnostics(diagnostics) }
             }
             _uiState.update {
                 it.copy(
@@ -3199,14 +3199,14 @@ private fun PlayerRuntimeController.recordFirstFrameDiagnostics(
         rebufferTotalMs = rebufferTotalMs,
         result = "Played"
     )
-    lastPlaybackDiagnosticsForReport = finalDiagnostics
+    lastPlaybackDiagnosticsForReport = if (connectManagedPlayback) LastPlaybackDiagnostics.EMPTY else finalDiagnostics
     if (_uiState.value.showStreamInfoOverlay) {
         val refreshedInfo = buildStreamInfoData()
         _uiState.update { it.copy(streamInfoData = refreshedInfo) }
     }
     scope.launch {
         runCatching {
-            playerSettingsDataStore.setLastPlaybackDiagnostics(finalDiagnostics)
+            if (!connectManagedPlayback) playerSettingsDataStore.setLastPlaybackDiagnostics(finalDiagnostics)
         }
     }
     return finalDiagnostics

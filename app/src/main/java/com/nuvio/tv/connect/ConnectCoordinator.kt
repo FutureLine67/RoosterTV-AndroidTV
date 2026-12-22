@@ -1,0 +1,1029 @@
+package com.nuvio.tv.connect
+
+import android.content.Context
+import android.os.Build
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.auth.AuthManager
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Process-scoped Connect receiver coordinator.
+ *
+ * Owns the receiver identity, one long-poll loop, prompt state and command ordering. Holds no
+ * Activity, surface or NavController. The active player host registers a [ConnectPlaybackSink].
+ */
+@Singleton
+class ConnectCoordinator @Inject constructor(
+    @ApplicationContext context: Context,
+    private val authManager: AuthManager,
+    okHttpClient: OkHttpClient,
+    private val playbackSink: ConnectPlaybackSinkImpl,
+    private val liveRecents: ConnectLiveRecents
+) : ConnectPlaybackReporter {
+    private val store = ConnectIdentityStore(context)
+    private val api = ConnectApi(okHttpClient)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sinks = CopyOnWriteArrayList<ConnectPlaybackSink>()
+    private val eventMutex = Mutex()
+    private val advanceMutex = Mutex()
+    private var promptArmJob: Job? = null
+
+    init {
+        registerPlaybackSink(playbackSink)
+    }
+
+    private val _state = MutableStateFlow(
+        ConnectUiState(
+            receiverName = deviceName(),
+            guestGate = store.loadRegistration()?.guestGate == true
+        )
+    )
+    val state: StateFlow<ConnectUiState> = _state.asStateFlow()
+
+    @Volatile private var foreground = false
+    private var loopJob: Job? = null
+    private val capabilities = ConnectCapabilities()
+
+    // ---- Lifecycle -------------------------------------------------------
+
+    fun setForeground(active: Boolean) {
+        if (foreground == active) return
+        foreground = active
+        if (active) {
+            _state.update { it.copy(presence = ConnectPresence.CONNECTING, lastError = null) }
+            startLoop()
+        } else {
+            stopLoop()
+            _state.update { it.copy(presence = ConnectPresence.BACKGROUND) }
+            scope.launch { sendHeartbeatQuietly(false) }
+        }
+    }
+
+    fun retry() {
+        if (!foreground) return
+        _state.update { it.copy(presence = ConnectPresence.CONNECTING, lastError = null, updateRequired = false) }
+        startLoop()
+    }
+
+    fun registerPlaybackSink(sink: ConnectPlaybackSink) {
+        if (!sinks.contains(sink)) sinks.add(sink)
+    }
+
+    fun unregisterPlaybackSink(sink: ConnectPlaybackSink) {
+        sinks.remove(sink)
+    }
+
+    private fun startLoop() {
+        loopJob?.cancel()
+        loopJob = scope.launch { runReceiverLoop() }
+    }
+
+    private fun stopLoop() {
+        loopJob?.cancel()
+        loopJob = null
+    }
+
+    private fun deviceName(): String {
+        val model = Build.MODEL.orEmpty().filter { it.isLetterOrDigit() || it == ' ' || it == '-' }.trim()
+        return (model.ifBlank { "Android TV" }).take(48)
+    }
+
+    // ---- Receiver loop ---------------------------------------------------
+
+    private suspend fun runReceiverLoop() {
+        var attempt = 0
+        while (scope.isActive && foreground) {
+            try {
+                val registration = ensureRegistration()
+                _state.update {
+                    it.copy(
+                        presence = ConnectPresence.READY,
+                        receiverId = registration.receiverId,
+                        generation = registration.generation,
+                        guestGate = registration.guestGate,
+                        accountConnected = authManager.isAuthenticated,
+                        lastError = null,
+                        updateRequired = false
+                    )
+                }
+                val body = JSONObject()
+                    .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                    .put("receiverId", registration.receiverId)
+                    .put("generation", registration.generation)
+                    .put("cursor", store.loadCursor())
+                    .put("waitMs", ConnectPolicy.LONG_POLL_MS)
+                val response = api.post("inbox/wait", registration.receiverToken, body)
+                attempt = 0
+                val inbox = parseInbox(response.result, response.serverTimeMs)
+                updatePrompt(inbox.prompts)
+                if (inbox.commands.isNotEmpty()) {
+                    handleCommands(registration, inbox)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: ConnectApiException) {
+                handleLoopError(error)
+                if (error.updateRequired) {
+                    _state.update { it.copy(updateRequired = true, presence = ConnectPresence.ERROR) }
+                }
+                if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
+                delay(error.retryAfterMs?.coerceAtLeast(500L) ?: ConnectPolicy.backoffMs(attempt++, 0.2))
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(presence = ConnectPresence.ERROR, lastError = "The TV could not reach the service. Retrying…")
+                }
+                delay(ConnectPolicy.backoffMs(attempt++, 0.2))
+            }
+        }
+    }
+
+    private fun handleLoopError(error: ConnectApiException) {
+        val presence = when (error.code) {
+            "AUTH_REQUIRED", "STALE_STATE" -> ConnectPresence.CONNECTING
+            else -> ConnectPresence.ERROR
+        }
+        _state.update { it.copy(presence = presence, lastError = error.message) }
+    }
+
+    private suspend fun ensureRegistration(force: Boolean = false): ConnectReceiverRegistration {
+        val ownerId = authManager.currentUserId
+        val stored = store.loadRegistration()
+        if (!force && stored != null && stored.expiresAtMs > System.currentTimeMillis() + 60_000L && stored.ownerId == ownerId) {
+            return stored
+        }
+        val (installationId, installationSecret) = store.ensureInstallation()
+        val bearer = authManager.accessTokenOrNull()
+        fun openBody(): JSONObject = JSONObject()
+            .put("v", ConnectPolicy.PROTOCOL_VERSION)
+            .put("requestId", ConnectPolicy.newRequestId("open"))
+            .put("installationId", installationId)
+            .put("installationSecret", installationSecret)
+            .put("buildId", BuildConfig.VERSION_NAME)
+            .put("platform", "android")
+            .put("product", "androidtv")
+            .put("edition", "full")
+            .put("name", deviceName())
+            .put("foreground", foreground)
+            .put("capabilities", JSONObject()
+                .put("actions", JSONArray(ConnectPolicy.PLAYBACK_ACTIONS.toList()))
+                .put("navigation", JSONArray(ConnectPolicy.NAVIGATION_ACTIONS.toList())))
+
+        val response = try {
+            api.post("receivers/open", bearer, openBody())
+        } catch (error: ConnectApiException) {
+            if (error.authLost && bearer != null) api.post("receivers/open", null, openBody()) else throw error
+        }
+        val result = response.result
+        val registration = ConnectReceiverRegistration(
+            receiverId = result.getString("receiverId"),
+            generation = result.getString("generation"),
+            receiverToken = result.getString("receiverToken"),
+            expiresAtMs = result.optLong("receiverTokenExpiresAtMs", response.serverTimeMs + 24 * 60 * 60_000L),
+            guestGate = result.optBoolean("guestGate", false),
+            ownerId = authManager.currentUserId
+        )
+        val previous = store.loadRegistration()
+        store.saveRegistration(registration)
+        if (previous?.generation != registration.generation) store.saveCursor(0)
+        return registration
+    }
+
+    private suspend fun sendHeartbeatQuietly(foregroundNow: Boolean) {
+        val registration = store.loadRegistration() ?: return
+        if (registration.expiresAtMs <= System.currentTimeMillis()) return
+        runCatching {
+            api.post(
+                "receivers/heartbeat",
+                registration.receiverToken,
+                JSONObject()
+                    .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                    .put("requestId", ConnectPolicy.newRequestId("hb"))
+                    .put("receiverId", registration.receiverId)
+                    .put("generation", registration.generation)
+                    .put("foreground", foregroundNow)
+            )
+        }
+    }
+
+    // ---- Pairing and guest flow -----------------------------------------
+
+    fun requestPairingCode() {
+        scope.launch {
+            val registration = runCatching { ensureRegistration() }.getOrNull() ?: return@launch
+            try {
+                val response = api.post(
+                    "challenges",
+                    registration.receiverToken,
+                    JSONObject()
+                        .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                        .put("requestId", ConnectPolicy.newRequestId("ch"))
+                        .put("receiverId", registration.receiverId)
+                        .put("generation", registration.generation)
+                )
+                val result = response.result
+                val code = ConnectPolicy.normalizePairCode(result.optString("code")) ?: return@launch
+                val challenge = ConnectChallenge(
+                    challengeId = result.optString("challengeId"),
+                    code = code,
+                    qrHandle = result.optString("qrHandle").takeIf { it.isNotBlank() },
+                    expiresAtMs = result.optLong("expiresAtMs", response.serverTimeMs + ConnectPolicy.PAIR_CODE_TTL_MS),
+                    ttlMs = result.optLong("ttlMs", ConnectPolicy.PAIR_CODE_TTL_MS),
+                    issuedAtServerMs = response.serverTimeMs
+                )
+                _state.update {
+                    it.copy(
+                        challenge = challenge,
+                        guestPairingActive = true,
+                        lastError = null
+                    )
+                }
+            } catch (error: ConnectApiException) {
+                _state.update { it.copy(lastError = error.message) }
+            } catch (_: Exception) {
+                _state.update { it.copy(lastError = "Could not make a pairing code. Try again.") }
+            }
+        }
+    }
+
+    fun cancelPairingCode() {
+        val registration = store.loadRegistration()
+        _state.update { it.copy(challenge = null, guestPairingActive = false) }
+        if (registration == null) return
+        scope.launch {
+            runCatching {
+                api.post(
+                    "challenges/cancel",
+                    registration.receiverToken,
+                    JSONObject()
+                        .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                        .put("requestId", ConnectPolicy.newRequestId("cancel"))
+                        .put("receiverId", registration.receiverId)
+                        .put("generation", registration.generation)
+                )
+            }
+        }
+    }
+
+    fun armPrompt(promptId: String) {
+        _state.update { current ->
+            if (current.prompt?.promptId == promptId) current.copy(promptArmed = true) else current
+        }
+    }
+
+    fun approvePrompt(prompt: ConnectPrompt, localInputFresh: Boolean) = decidePrompt(prompt, "approve", localInputFresh)
+    fun declinePrompt(prompt: ConnectPrompt, localInputFresh: Boolean) = decidePrompt(prompt, "decline", localInputFresh)
+
+    private fun decidePrompt(prompt: ConnectPrompt, decision: String, localInputFresh: Boolean) {
+        scope.launch {
+            val registration = store.loadRegistration() ?: return@launch
+            val current = _state.value
+            val check = ConnectPolicy.validateDecisionInput(
+                prompt = current.prompt,
+                pendingId = prompt.pendingId,
+                purpose = prompt.purpose,
+                promptNonce = prompt.promptNonce,
+                occupancyRevision = prompt.occupancyRevision,
+                localInputFresh = localInputFresh && current.promptArmed,
+                activeGeneration = registration.generation,
+                receiverGeneration = registration.generation
+            )
+            if (check !is DecisionCheck.Ok) {
+                _state.update { it.copy(lastError = "This prompt is no longer active.") }
+                return@launch
+            }
+            try {
+                val response = api.post(
+                    "decisions",
+                    registration.receiverToken,
+                    JSONObject()
+                        .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                        .put("requestId", ConnectPolicy.newRequestId("dec"))
+                        .put("receiverId", registration.receiverId)
+                        .put("generation", registration.generation)
+                        .put("pendingId", prompt.pendingId)
+                        .put("purpose", prompt.purpose)
+                        .put("decision", decision)
+                        .put("promptNonce", prompt.promptNonce)
+                        .put("occupancyRevision", prompt.occupancyRevision)
+                )
+                val status = response.result.optString("status")
+                _state.update {
+                    it.copy(
+                        prompt = null,
+                        promptArmed = false,
+                        guestName = if (prompt.purpose == "hostSource" && decision == "decline") null else it.guestName,
+                        lastError = null,
+                        activeSession = if (status == "declined") it.activeSession else it.activeSession
+                    )
+                }
+            } catch (error: ConnectApiException) {
+                _state.update {
+                    it.copy(
+                        prompt = if (error.code == "EXPIRED" || error.code == "STALE_STATE") null else it.prompt,
+                        promptArmed = false,
+                        lastError = error.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun endGuestSession() {
+        val session = _state.value.activeSession
+        scope.launch {
+            runCatching {
+                endPlaybackInternal(
+                    sessionId = session?.sessionId,
+                    itemId = session?.itemId,
+                    reason = "guestExited",
+                    positionMs = session?.positionMs ?: 0L,
+                    durationMs = session?.durationMs,
+                    state = session?.state ?: "playing",
+                    forceGate = true
+                )
+            }
+            store.saveGuestGate(true)
+            _state.update {
+                it.copy(guestGate = true, guestName = null, prompt = null, promptArmed = false)
+            }
+        }
+    }
+
+    fun chooseProfile() {
+        scope.launch {
+            val registration = store.loadRegistration() ?: return@launch
+            try {
+                val response = api.post(
+                    "sessions/end",
+                    registration.receiverToken,
+                    JSONObject()
+                        .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                        .put("requestId", ConnectPolicy.newRequestId("profile"))
+                        .put("receiverId", registration.receiverId)
+                        .put("generation", registration.generation)
+                        .put("reason", "profileSelected")
+                )
+                val gate = response.result.optBoolean("guestGate", false)
+                store.saveGuestGate(gate)
+                _state.update {
+                    it.copy(guestGate = gate, guestName = null, activeSession = null, pendingHandoffTitle = null)
+                }
+            } catch (error: ConnectApiException) {
+                _state.update { it.copy(lastError = error.message) }
+            }
+        }
+    }
+
+    fun dismissMessage() {
+        _state.update { it.copy(lastError = null) }
+    }
+
+    // ---- Inbox -----------------------------------------------------------
+
+    private fun parseInbox(root: JSONObject, serverTimeMs: Long): ConnectInboxResult {
+        val commands = mutableListOf<ConnectCommand>()
+        val cmdArray = root.optJSONArray("commands") ?: JSONArray()
+        for (i in 0 until cmdArray.length()) {
+            val item = cmdArray.optJSONObject(i) ?: continue
+            commands.add(
+                ConnectCommand(
+                    seq = item.optInt("seq"),
+                    commandId = item.optString("commandId"),
+                    action = item.optString("action"),
+                    argsJson = (item.optJSONObject("args") ?: JSONObject()).toString(),
+                    expectedSessionId = item.optString("expectedSessionId").takeIf { it.isNotBlank() && it != "null" },
+                    expectedItemId = item.optString("expectedItemId").takeIf { it.isNotBlank() && it != "null" },
+                    expiresAtMs = item.optLong("expiresAtMs", 0L)
+                )
+            )
+        }
+        val prompts = mutableListOf<ConnectPrompt>()
+        val promptArray = root.optJSONArray("prompts") ?: JSONArray()
+        for (i in 0 until promptArray.length()) {
+            val item = promptArray.optJSONObject(i) ?: continue
+            val requester = item.optJSONObject("requester")
+            prompts.add(
+                ConnectPrompt(
+                    promptId = item.optString("promptId"),
+                    pendingId = item.optString("pendingId"),
+                    purpose = item.optString("purpose"),
+                    promptNonce = item.optString("promptNonce"),
+                    expiresAtMs = item.optLong("expiresAtMs", 0L),
+                    occupancyRevision = item.optLong("occupancyRevision", 0L),
+                    title = item.optString("title").takeIf { it.isNotBlank() && it != "null" },
+                    subtitle = item.optString("subtitle").takeIf { it.isNotBlank() && it != "null" },
+                    profileId = if (item.has("profileId") && !item.isNull("profileId")) item.optInt("profileId") else null,
+                    scope = item.optString("scope").takeIf { it.isNotBlank() && it != "null" },
+                    historyDestination = item.optString("historyDestination").takeIf { it.isNotBlank() && it != "null" },
+                    requesterKind = requester?.optString("kind")?.takeIf { it.isNotBlank() },
+                    requesterLabel = requester?.optString("label")?.takeIf { it.isNotBlank() && it != "null" },
+                    hasCurrentPlayback = item.optBoolean("hasCurrentPlayback", false)
+                )
+            )
+        }
+        return ConnectInboxResult(
+            commands = commands,
+            prompts = prompts,
+            cursor = root.optInt("cursor", store.loadCursor()),
+            stateRevision = root.optLong("stateRevision", 0L),
+            unchanged = root.optBoolean("unchanged", false),
+            serverTimeMs = serverTimeMs
+        )
+    }
+
+    private fun updatePrompt(prompts: List<ConnectPrompt>) {
+        val current = _state.value.prompt
+        val next = prompts.firstOrNull()
+        if (next == null) {
+            promptArmJob?.cancel()
+            if (current != null) _state.update { it.copy(prompt = null, promptArmed = false) }
+            return
+        }
+        if (current?.promptId == next.promptId) {
+            if (current.copy(expiresAtMs = next.expiresAtMs) != current) {
+                _state.update { it.copy(prompt = next) }
+            }
+            return
+        }
+        promptArmJob?.cancel()
+        _state.update {
+            it.copy(
+                prompt = next,
+                promptArmed = false,
+                guestName = if (next.purpose == "hostSource") next.requesterLabel ?: it.guestName else it.guestName
+            )
+        }
+        // Only the TV owner's local key press can approve; arm after a short release delay.
+        promptArmJob = scope.launch {
+            delay(ConnectPolicy.PROMPT_ARM_DELAY_MS)
+            _state.update { latest ->
+                if (latest.prompt?.promptId == next.promptId) {
+                    latest.copy(promptArmed = true)
+                } else latest
+            }
+        }
+    }
+
+    private suspend fun handleCommands(registration: ConnectReceiverRegistration, inbox: ConnectInboxResult) {
+        val results = JSONArray()
+        var highestSeq = inbox.cursor
+        for (command in inbox.commands) {
+            val receipt = executeCommand(registration, command)
+            highestSeq = maxOf(highestSeq, command.seq)
+            results.put(receipt)
+        }
+        val ackBody = JSONObject()
+            .put("v", ConnectPolicy.PROTOCOL_VERSION)
+            .put("requestId", ConnectPolicy.newRequestId("ack"))
+            .put("receiverId", registration.receiverId)
+            .put("generation", registration.generation)
+            .put("cursor", highestSeq)
+            .put("results", results)
+        try {
+            api.post("inbox/ack", registration.receiverToken, ackBody)
+            store.saveCursor(highestSeq)
+        } catch (error: ConnectApiException) {
+            if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
+        }
+    }
+
+    private fun failedReceipt(command: ConnectCommand, code: String, message: String): JSONObject =
+        JSONObject()
+            .put("commandId", command.commandId)
+            .put("status", "failed")
+            .put("error", JSONObject().put("code", code).put("message", message))
+
+    private fun skippedReceipt(command: ConnectCommand, reason: String): JSONObject =
+        JSONObject()
+            .put("commandId", command.commandId)
+            .put("status", "skipped")
+            .put("result", JSONObject().put("reason", reason))
+
+    private fun appliedReceipt(command: ConnectCommand, result: JSONObject? = null): JSONObject {
+        val receipt = JSONObject().put("commandId", command.commandId).put("status", "applied")
+        if (result != null) receipt.put("result", result)
+        return receipt
+    }
+
+    private suspend fun executeCommand(registration: ConnectReceiverRegistration, command: ConnectCommand): JSONObject {
+        val args = runCatching { JSONObject(command.argsJson) }.getOrDefault(JSONObject())
+        val current = _state.value
+        if (command.action == "openItem") return handleOpenItem(registration, command, args)
+        if (command.action !in ConnectPolicy.SUPPORTED_ACTIONS) {
+            return failedReceipt(command, "INVALID_REQUEST", "This action is not supported.")
+        }
+        if (command.action !in ConnectPolicy.NAVIGATION_ACTIONS) {
+            val session = current.activeSession
+            if (session == null) return failedReceipt(command, "STALE_STATE", "Nothing is playing on the TV.")
+            if (ConnectPolicy.isStaleItem(command.expectedSessionId, command.expectedItemId, session.sessionId, session.itemId)) {
+                return failedReceipt(command, "STALE_STATE", "The TV moved to another item.")
+            }
+            if (!ConnectPolicy.canApplyCommand(command.action, session.isGuest, capabilities)) {
+                return failedReceipt(command, "NOT_ALLOWED", "This action is not allowed.")
+            }
+        }
+        return when (command.action) {
+            "stop" -> handleStopCommand(registration, command, args)
+            else -> {
+                val sink = sinks.firstOrNull()
+                    ?: return failedReceipt(command, "UNAVAILABLE", "No player is ready on the TV.")
+                val status = runCatching { sink.applyCommand(command) }.getOrDefault("rejected")
+                when (status) {
+                    "applied" -> appliedReceipt(command)
+                    "skipped" -> skippedReceipt(command, "unsupported_or_not_ready")
+                    else -> failedReceipt(command, "UNAVAILABLE", "The TV could not do that.")
+                }
+            }
+        }
+    }
+
+    private suspend fun handleOpenItem(
+        registration: ConnectReceiverRegistration,
+        command: ConnectCommand,
+        args: JSONObject
+    ): JSONObject {
+        val sessionId = args.optString("sessionId")
+        val itemId = args.optString("itemId")
+        if (sessionId.isBlank() || itemId.isBlank()) {
+            return failedReceipt(command, "INVALID_REQUEST", "The item reference is not valid.")
+        }
+        val contentJson = args.optJSONObject("content") ?: JSONObject()
+        val content = parseContent(contentJson)
+        val mode = args.optString("mode", "handoff")
+        val sourceMode = args.optString("sourceMode", if (mode == "handoff") "phone" else "tv")
+        val ownerKind = args.optString("ownerKind").takeIf { it.isNotBlank() && it != "null" }
+            ?: if (sourceMode == "host") "guest" else "member"
+        val isGuest = ownerKind == "guest"
+        val profileId = if (!isGuest && args.has("profileId") && !args.isNull("profileId")) {
+            args.optInt("profileId").takeIf { it > 0 }
+        } else null
+        val transferRef = args.optString("transferRef").takeIf { it.isNotBlank() && it != "null" }
+        val preview = args.optJSONObject("preview")
+        val next = args.optJSONObject("next")
+        val nextRef = next?.optString("ref")?.takeIf { it.isNotBlank() && it != "null" }
+            ?: args.optString("nextRef").takeIf { it.isNotBlank() && it != "null" }
+        val nextContentJson = next?.optJSONObject("content")?.toString()
+        val nextPreviewObject = next?.optJSONObject("preview")
+        val nextPreviewTitle = nextPreviewObject?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
+            ?: nextPreviewObject?.optString("subtitle")?.takeIf { it.isNotBlank() && it != "null" }
+        val previewTitle = preview?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
+        val title = previewTitle ?: content.title ?: content.videoId ?: content.catalogId ?: content.stationId ?: "TV item"
+        val positionMs = args.optLong("positionMs", 0L).coerceAtLeast(0L)
+        var descriptor: ConnectDescriptor? = null
+        if (mode == "handoff") {
+            if (transferRef == null) {
+                return failedReceipt(command, "INVALID_REQUEST", "The handoff has no media reference.")
+            }
+            try {
+                descriptor = redeemMedia(registration, sessionId, itemId, transferRef, isGuest)
+            } catch (error: ConnectApiException) {
+                endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
+                return failedReceipt(command, error.code, error.message)
+            } catch (_: Exception) {
+                endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
+                return failedReceipt(command, "UNSUPPORTED_MEDIA", "This stream is not compatible with the TV.")
+            }
+        }
+        val request = ConnectPlaybackRequest(
+            sessionId = sessionId,
+            itemId = itemId,
+            mode = mode,
+            sourceMode = sourceMode,
+            content = content,
+            descriptor = descriptor,
+            transferRef = transferRef,
+            positionMs = positionMs,
+            audioLanguage = args.optString("audioLanguage").takeIf { it.isNotBlank() && it != "null" },
+            captionsJson = args.optJSONObject("captions")?.toString(),
+            isGuest = isGuest,
+            nextRef = nextRef,
+            nextContentJson = nextContentJson,
+            nextPreviewTitle = nextPreviewTitle,
+            previewTitle = previewTitle,
+            ownerKind = ownerKind,
+            profileId = profileId
+        )
+        val session = ConnectActiveSession(
+            sessionId = sessionId,
+            itemId = itemId,
+            mode = mode,
+            sourceMode = sourceMode,
+            title = title,
+            state = "opening",
+            positionMs = positionMs,
+            durationMs = null,
+            isGuest = isGuest,
+            watchConfirmed = false,
+            profileId = profileId,
+            nextRef = nextRef,
+            nextContentJson = nextContentJson,
+            nextPreviewTitle = nextPreviewTitle,
+            contentKind = content.kind,
+            stationKey = content.stationId
+        )
+        ConnectPlaybackBridge.clearUpNext()
+        ConnectPlaybackBridge.setPendingNext(
+            if (nextRef != null && nextContentJson != null) {
+                ConnectNextMeta(sessionId, itemId, nextRef, nextContentJson, nextPreviewTitle)
+            } else null
+        )
+        _state.update { it.copy(activeSession = session, pendingHandoffTitle = null, prompt = null, promptArmed = false) }
+        val sink = sinks.firstOrNull()
+        if (sink == null) {
+            ConnectPlaybackBridge.setPendingNext(null)
+            endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
+            return failedReceipt(command, "UNAVAILABLE", "No player is ready on the TV.")
+        }
+        val status = runCatching { sink.openItem(request) }.getOrDefault("rejected")
+        if (status != "applied") ConnectPlaybackBridge.setPendingNext(null)
+        return when (status) {
+            "applied" -> appliedReceipt(command)
+            "no_exact_match" -> {
+                endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
+                failedReceipt(command, "NO_EXACT_MATCH", "The TV has no exact source for this item.")
+            }
+            "unsupported_media" -> {
+                endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
+                failedReceipt(command, "UNSUPPORTED_MEDIA", "This stream is not compatible with the TV.")
+            }
+            else -> {
+                endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
+                failedReceipt(command, "UNAVAILABLE", "The TV player could not open the item.")
+            }
+        }
+    }
+
+    /**
+     * Advance one Connect episode to the prepared next item after a local TV request.
+     * Guest and host-source sessions require a fresh local consent press by the caller.
+     */
+    suspend fun advanceToNext(localConsent: Boolean): Boolean = advanceMutex.withLock {
+        val registration = store.loadRegistration() ?: return@withLock false
+        val session = _state.value.activeSession ?: return@withLock false
+        if (session.mode == "local") return@withLock false
+        val nextRef = session.nextRef ?: return@withLock false
+        val nextContentJson = session.nextContentJson ?: return@withLock false
+        if (ConnectNextRules.requiresLocalConsent(session.sourceMode, session.isGuest) && !localConsent) {
+            _state.update { it.copy(lastError = "Someone on the TV must approve the next item.") }
+            return@withLock false
+        }
+        val successor = runCatching { JSONObject(nextContentJson) }.getOrNull() ?: return@withLock false
+        if (successor.optString("kind").isBlank()) return@withLock false
+        val successorBody = JSONObject(successor.toString())
+        session.nextPreviewTitle?.takeIf { it.isNotBlank() }?.let { title ->
+            successorBody.put("preview", JSONObject().put("title", title.take(256)))
+        }
+        val body = JSONObject()
+            .put("v", ConnectPolicy.PROTOCOL_VERSION)
+            .put("requestId", ConnectPolicy.newRequestId("adv"))
+            .put("receiverId", registration.receiverId)
+            .put("generation", registration.generation)
+            .put("sessionId", session.sessionId)
+            .put("itemId", session.itemId)
+            .put("nextRef", nextRef)
+            .put("successor", successorBody)
+            .put("localConsent", localConsent)
+        val result = try {
+            api.post("sessions/advance", registration.receiverToken, body).result
+        } catch (error: ConnectApiException) {
+            _state.update { it.copy(lastError = error.message) }
+            if (error.authLost) store.clearRegistration()
+            return@withLock false
+        }
+        val newItemId = result.optString("itemId").takeIf { it.isNotBlank() } ?: return@withLock false
+        val newSessionId = result.optString("sessionId").takeIf { it.isNotBlank() } ?: session.sessionId
+        val transferRef = result.optString("transferRef").takeIf { it.isNotBlank() && it != "null" }
+        val content = parseContent(successor)
+        var descriptor: ConnectDescriptor? = null
+        if (session.mode == "handoff") {
+            if (transferRef == null) {
+                _state.update { it.copy(lastError = "The next stream is not ready.") }
+                return@withLock false
+            }
+            descriptor = try {
+                redeemMedia(registration, newSessionId, newItemId, transferRef, session.isGuest)
+            } catch (error: ConnectApiException) {
+                _state.update { it.copy(lastError = error.message) }
+                try {
+                    endPlaybackInternal(newSessionId, newItemId, "error", 0L, null, "ended", forceGate = false)
+                } catch (_: Exception) {
+                    // The advance failed after redemption; keep the local error visible.
+                }
+                return@withLock false
+            } catch (_: Exception) {
+                _state.update { it.copy(lastError = "This stream is not compatible with the TV.") }
+                return@withLock false
+            }
+        }
+        val newTitle = session.nextPreviewTitle
+            ?: content.title ?: content.videoId ?: content.catalogId ?: session.title
+        val nextSession = ConnectActiveSession(
+            sessionId = newSessionId,
+            itemId = newItemId,
+            mode = session.mode,
+            sourceMode = session.sourceMode,
+            title = newTitle,
+            state = "opening",
+            positionMs = 0L,
+            durationMs = null,
+            isGuest = session.isGuest,
+            watchConfirmed = false,
+            profileId = session.profileId,
+            nextRef = null,
+            nextContentJson = null,
+            nextPreviewTitle = null,
+            contentKind = content.kind,
+            stationKey = content.stationId
+        )
+        ConnectPlaybackBridge.clearUpNext()
+        ConnectPlaybackBridge.setPendingNext(null)
+        _state.update { it.copy(activeSession = nextSession, lastError = null) }
+        val request = ConnectPlaybackRequest(
+            sessionId = newSessionId,
+            itemId = newItemId,
+            mode = session.mode,
+            sourceMode = session.sourceMode,
+            content = content,
+            descriptor = descriptor,
+            transferRef = transferRef,
+            positionMs = 0L,
+            audioLanguage = null,
+            captionsJson = null,
+            isGuest = session.isGuest,
+            nextRef = null,
+            nextContentJson = null,
+            nextPreviewTitle = null,
+            previewTitle = newTitle,
+            ownerKind = if (session.isGuest) "guest" else "member",
+            profileId = session.profileId
+        )
+        val sink = sinks.firstOrNull()
+        if (sink == null) {
+            endPlaybackInternal(newSessionId, newItemId, "error", 0L, null, "ended", forceGate = false)
+            return@withLock false
+        }
+        val status = runCatching { sink.openItem(request) }.getOrDefault("rejected")
+        if (status == "applied") return@withLock true
+        endPlaybackInternal(newSessionId, newItemId, "error", 0L, null, "ended", forceGate = false)
+        _state.update { it.copy(lastError = "The TV player could not open the next item.") }
+        false
+    }
+
+    private suspend fun handleStopCommand(
+        registration: ConnectReceiverRegistration,
+        command: ConnectCommand,
+        args: JSONObject
+    ): JSONObject {
+        val session = _state.value.activeSession
+        if (session == null) return appliedReceipt(command, JSONObject().put("alreadyClosed", true))
+        val sink = sinks.firstOrNull()
+        if (sink != null) runCatching { sink.applyCommand(command) }
+        val position = session.positionMs
+        endPlaybackInternal(session.sessionId, session.itemId, "stopped", position, session.durationMs, "paused", forceGate = false)
+        return appliedReceipt(command)
+    }
+
+    private fun parseContent(json: JSONObject): ConnectContentRef = ConnectContentRef(
+        kind = json.optString("kind", "movie"),
+        catalogId = json.optString("catalogId").takeIf { it.isNotBlank() && it != "null" },
+        videoId = json.optString("videoId").takeIf { it.isNotBlank() && it != "null" },
+        stationId = json.optString("stationId").takeIf { it.isNotBlank() && it != "null" },
+        season = if (json.has("season")) json.optInt("season") else null,
+        episode = if (json.has("episode")) json.optInt("episode") else null,
+        title = json.optString("title").takeIf { it.isNotBlank() && it != "null" },
+        rawJson = json.toString(),
+        edition = json.optString("edition").takeIf { it.isNotBlank() && it != "null" }
+    )
+
+    private suspend fun redeemMedia(
+        registration: ConnectReceiverRegistration,
+        sessionId: String,
+        itemId: String,
+        transferRef: String,
+        isGuest: Boolean
+    ): ConnectDescriptor {
+        val response = api.post(
+            "media/redeem",
+            registration.receiverToken,
+            JSONObject()
+                .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                .put("requestId", ConnectPolicy.newRequestId("redeem"))
+                .put("receiverId", registration.receiverId)
+                .put("generation", registration.generation)
+                .put("sessionId", sessionId)
+                .put("itemId", itemId)
+                .put("transferRef", transferRef)
+        )
+        val result = response.result
+        val descriptor = result.optJSONObject("descriptor")
+            ?: throw ConnectApiException("UNSUPPORTED_MEDIA", "The stream link is not valid.", 422)
+        val url = descriptor.optString("url")
+        if (!ConnectPolicy.isAllowedMediaUrl(url)) {
+            throw ConnectApiException("UNSUPPORTED_MEDIA", "This stream link is not safe for the TV.", 422)
+        }
+        val headers = mutableMapOf<String, String>()
+        descriptor.optJSONObject("headers")?.let { map ->
+            val keys = map.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                if (!ConnectPolicy.isAllowedMediaHeader(name, isGuest)) continue
+                headers[name] = map.optString(name)
+            }
+        }
+        return ConnectDescriptor(
+            mediaAccessId = result.optString("mediaAccessId"),
+            kind = descriptor.optString("kind", "hls"),
+            url = url,
+            headers = headers,
+            expiresAtMs = descriptor.optLong("expiresAtMs", result.optLong("expiresAtMs", 0L)),
+            refreshAfterMs = result.optLong("refreshAfterMs", 0L)
+        )
+    }
+
+    // ---- Playback observations and finalization -------------------------
+
+    override fun report(event: ConnectPlaybackEvent) {
+        if (!ConnectEventValidation.shouldAcceptEvent(_state.value.activeSession, event)) return
+        scope.launch {
+            eventMutex.withLock {
+                val registration = store.loadRegistration() ?: return@withLock
+                try {
+                    val activeBefore = _state.value.activeSession?.takeIf {
+                        it.sessionId == event.sessionId && it.itemId == event.itemId
+                    }
+                    val reportProfileId = activeBefore?.let { session ->
+                        ConnectOwnershipRules.eventProfileId(
+                            isGuest = session.isGuest,
+                            ownerKind = if (session.isGuest) "guest" else "member",
+                            effectiveProfileId = event.profileId ?: session.profileId
+                        )
+                    }
+                    val nextSeq = store.loadEventSeq(event.sessionId, event.itemId) + 1
+                    val body = JSONObject()
+                        .put("v", ConnectPolicy.PROTOCOL_VERSION)
+                        .put("requestId", ConnectPolicy.newRequestId("ev"))
+                        .put("receiverId", registration.receiverId)
+                        .put("generation", registration.generation)
+                        .put("sessionId", event.sessionId)
+                        .put("itemId", event.itemId)
+                        .put("eventSeq", nextSeq)
+                        .put("state", event.state)
+                        .put("event", event.event)
+                        .put("observedAtMs", System.currentTimeMillis())
+                        .put("positionMs", event.positionMs.coerceAtLeast(0L))
+                    if (event.durationMs != null) body.put("durationMs", event.durationMs)
+                    if (event.appliedCommandId != null) body.put("appliedCommandId", event.appliedCommandId)
+                    if (event.seekable != null) body.put("seekable", event.seekable)
+                    if (reportProfileId != null) body.put("profileId", reportProfileId)
+                    body.put("audioTrackId", event.audioTrackId ?: JSONObject.NULL)
+                    body.put("subtitleTrackId", event.subtitleTrackId ?: JSONObject.NULL)
+                    if (event.trackRevision != null) body.put("trackRevision", event.trackRevision)
+                    event.tracks?.let { tracks ->
+                        fun array(items: List<ConnectTrackItem>): JSONArray {
+                            val arr = JSONArray()
+                            items.take(32).forEach { item ->
+                                val entry = JSONObject().put("id", item.id)
+                                item.label?.takeIf { it.isNotBlank() }?.let { entry.put("label", it.take(64)) }
+                                item.language?.takeIf { it.isNotBlank() }?.let { entry.put("language", it.take(32)) }
+                                entry.put("selected", item.selected)
+                                arr.put(entry)
+                            }
+                            return arr
+                        }
+                        body.put("tracks", JSONObject()
+                            .put("audio", array(tracks.audio))
+                            .put("subtitles", array(tracks.subtitles)))
+                    }
+                    val response = api.post("events", registration.receiverToken, body)
+                    store.saveEventSeq(event.sessionId, event.itemId, nextSeq)
+                    val confirmed = response.result.optBoolean("watchConfirmed",
+                        _state.value.activeSession?.watchConfirmed == true || event.event == "firstFrame")
+                    _state.update { current ->
+                        val session = current.activeSession
+                        if (session == null || session.sessionId != event.sessionId || session.itemId != event.itemId) current
+                        else current.copy(
+                            activeSession = session.copy(
+                                state = event.state,
+                                positionMs = event.positionMs.coerceAtLeast(0L),
+                                durationMs = event.durationMs ?: session.durationMs,
+                                watchConfirmed = confirmed,
+                                profileId = if (session.isGuest) null else (reportProfileId ?: session.profileId)
+                            )
+                        )
+                    }
+                    if (event.event == "firstFrame" && confirmed) {
+                        val confirmedSession = _state.value.activeSession?.takeIf {
+                            it.sessionId == event.sessionId && it.itemId == event.itemId
+                        }
+                        if (confirmedSession != null) liveRecents.recordConfirmed(confirmedSession)
+                    }
+                } catch (error: ConnectApiException) {
+                    if (error.code == "STALE_STATE") {
+                        _state.update { current ->
+                            val active = current.activeSession
+                            if (active != null && active.sessionId == event.sessionId && active.itemId == event.itemId) {
+                                current.copy(activeSession = null, pendingHandoffTitle = null)
+                            } else current
+                        }
+                    }
+                } catch (_: Exception) {
+                    // A failed telemetry call never interrupts local playback or input.
+                }
+            }
+        }
+    }
+
+    override fun endPlayback(
+        sessionId: String,
+        itemId: String,
+        reason: String,
+        positionMs: Long,
+        durationMs: Long?,
+        state: String
+    ) {
+        scope.launch {
+            endPlaybackInternal(sessionId, itemId, reason, positionMs, durationMs, state, forceGate = false)
+        }
+    }
+
+    private suspend fun endPlaybackInternal(
+        sessionId: String?,
+        itemId: String?,
+        reason: String,
+        positionMs: Long,
+        durationMs: Long?,
+        state: String,
+        forceGate: Boolean
+    ) {
+        val registration = store.loadRegistration() ?: return
+        val active = _state.value.activeSession
+        if (
+            active != null &&
+            sessionId != null && itemId != null &&
+            active.sessionId == sessionId && active.itemId != itemId
+        ) {
+            // A late callback from the previous item cannot close the advanced item.
+            return
+        }
+        val body = JSONObject()
+            .put("v", ConnectPolicy.PROTOCOL_VERSION)
+            .put("requestId", ConnectPolicy.newRequestId("end"))
+            .put("receiverId", registration.receiverId)
+            .put("generation", registration.generation)
+            .put("reason", reason)
+        if (!sessionId.isNullOrBlank()) body.put("sessionId", sessionId)
+        if (!itemId.isNullOrBlank()) body.put("itemId", itemId)
+        if (positionMs >= 0L && reason != "profileSelected") {
+            val finalJson = JSONObject()
+                .put("positionMs", positionMs.coerceAtLeast(0L))
+                .put("observedAtMs", System.currentTimeMillis())
+                .put("state", if (state in setOf("playing", "paused", "buffering", "ended", "recovering")) state else "paused")
+            if (durationMs != null && durationMs >= 0L) finalJson.put("durationMs", durationMs)
+            body.put("final", finalJson)
+        }
+        try {
+            val response = api.post("sessions/end", registration.receiverToken, body)
+            val gate = if (forceGate) true else response.result.optBoolean("guestGate", false)
+            if (reason != "profileSelected" || !gate) store.saveGuestGate(gate)
+            ConnectPlaybackBridge.clearUpNext()
+            ConnectPlaybackBridge.setPendingNext(null)
+            _state.update {
+                it.copy(
+                    guestGate = gate,
+                    guestName = if (gate) it.guestName else null,
+                    activeSession = null,
+                    pendingHandoffTitle = null
+                )
+            }
+        } catch (error: ConnectApiException) {
+            if (forceGate) {
+                store.saveGuestGate(true)
+                ConnectPlaybackBridge.clearUpNext()
+                ConnectPlaybackBridge.setPendingNext(null)
+                _state.update { it.copy(guestGate = true, activeSession = null) }
+            } else {
+                _state.update { it.copy(lastError = error.message) }
+            }
+        }
+    }
+}

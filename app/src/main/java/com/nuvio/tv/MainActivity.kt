@@ -321,6 +321,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     @Inject
     lateinit var remoteControlStore: com.nuvio.tv.remote.RemoteControlStore
 
+    @Inject
+    lateinit var connectCoordinator: com.nuvio.tv.connect.ConnectCoordinator
+
     override val remoteInputRouter by lazy {
         com.nuvio.tv.remote.RemoteInputRouter(
             configuration = { remoteControlStore.state.value.configuration },
@@ -1662,6 +1665,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
     override fun onResume() {
         super.onResume()
+        connectCoordinator.setForeground(true)
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         memberAccessRepository.refreshIfStale()
@@ -1703,6 +1707,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
     override fun onPause() {
         remoteInputRouter.cancelPending()
+        connectCoordinator.setForeground(false)
         super.onPause()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = false
     }

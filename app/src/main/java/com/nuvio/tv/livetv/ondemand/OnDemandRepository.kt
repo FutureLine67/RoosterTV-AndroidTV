@@ -51,7 +51,8 @@ data class VodTech(
     val channels: Int?,
     val language: String?,
     val bitrateKbps: Int?,
-    val durationSecs: Int?
+    val durationSecs: Int?,
+    val audioLanguageCode: String? = null
 ) {
     /** "4K", "1080p", "720p" or "SD". */
     val quality: String?
@@ -1238,7 +1239,9 @@ class OnDemandRepository @Inject constructor(
             transfer.contains("arib-std-b67") -> "HLG"
             else -> null
         }
-        val lang = a?.optJSONObject("tags")?.optString("language")?.takeIf { it.isNotBlank() && it != "und" }?.let { code ->
+        val audioLanguageCode = a?.optJSONObject("tags")?.optString("language")
+            ?.takeIf { it.isNotBlank() && it != "und" }
+        val lang = audioLanguageCode?.let { code ->
             runCatching { java.util.Locale(code).displayLanguage }.getOrNull()?.takeIf { it.isNotBlank() && it != code } ?: code.uppercase()
         }
         return VodTech(
@@ -1251,7 +1254,8 @@ class OnDemandRepository @Inject constructor(
             channels = a?.optInt("channels")?.takeIf { it > 0 },
             language = lang,
             bitrateKbps = bitrate,
-            durationSecs = duration
+            durationSecs = duration,
+            audioLanguageCode = audioLanguageCode
         )
     }
 

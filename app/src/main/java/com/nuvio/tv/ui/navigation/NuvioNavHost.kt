@@ -27,6 +27,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import com.nuvio.tv.livetv.ondemand.settingsOnly
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,6 +70,12 @@ import com.nuvio.tv.ui.screens.settings.LayoutSettingsScreen
 import com.nuvio.tv.ui.screens.settings.LicensesAttributionsScreen
 import com.nuvio.tv.ui.screens.settings.PlaybackSettingsScreen
 import com.nuvio.tv.ui.screens.settings.SettingsScreen
+import com.nuvio.tv.connect.ConnectGuestGateScreen
+import com.nuvio.tv.connect.ConnectLaunchSpec
+import com.nuvio.tv.connect.ConnectPlaybackBridge
+import com.nuvio.tv.connect.ConnectSettingsScreen
+import com.nuvio.tv.connect.ConnectViewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.ui.screens.settings.SupportersContributorsScreen
 import com.nuvio.tv.ui.screens.settings.ThemeSettingsScreen
 import com.nuvio.tv.ui.screens.settings.TrackingSettingsScreen
@@ -89,6 +96,62 @@ fun NuvioNavHost(
     hideBuiltInHeaders: Boolean = false,
     discoverIsRoot: Boolean = false
 ) {
+    val connectViewModel: ConnectViewModel = hiltViewModel()
+    val connectState by connectViewModel.state.collectAsStateWithLifecycle()
+    val connectBackStackEntry by navController.currentBackStackEntryAsState()
+    val connectRoute = connectBackStackEntry?.destination?.route
+    val onConnectPlayerRoute = connectRoute == Screen.Player.route || connectRoute?.startsWith("player/") == true
+    val showConnectGuestGate = com.nuvio.tv.connect.ConnectNextRules.shouldShowGuestGate(
+        guestGate = connectState.guestGate,
+        guestSessionActive = connectState.activeSession?.isGuest == true,
+        onConnectPlayerRoute = onConnectPlayerRoute
+    )
+    val connectActivity = LocalContext.current as? android.app.Activity
+    DisposableEffect(navController, connectActivity) {
+        ConnectPlaybackBridge.openHandler = { spec ->
+            openConnectInPlayer(navController, spec)
+        }
+        ConnectPlaybackBridge.closeHandler = {
+            if (navController.currentDestination?.route == Screen.Player.route) {
+                navController.popBackStack()
+                true
+            } else false
+        }
+        ConnectPlaybackBridge.navigationHandler = { action ->
+            when (action) {
+                "back" -> if (navController.previousBackStackEntry != null) {
+                    navController.popBackStack()
+                    true
+                } else false
+                "appHome" -> {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    true
+                }
+                "up", "down", "left", "right", "select" -> {
+                    val keyCode = when (action) {
+                        "up" -> android.view.KeyEvent.KEYCODE_DPAD_UP
+                        "down" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                        "left" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                        "right" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                        else -> android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                    }
+                    connectActivity?.let { activity ->
+                        activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode)) &&
+                            activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode))
+                    } ?: false
+                }
+                else -> false
+            }
+        }
+        onDispose {
+            ConnectPlaybackBridge.openHandler = null
+            ConnectPlaybackBridge.closeHandler = null
+            ConnectPlaybackBridge.navigationHandler = null
+        }
+    }
     PlaybackAvailabilityProvider {
         // The NavController keeps its back stack ViewModels in the store of the owner it is
         // composed under, so use the session store when MainActivity provides one.
@@ -96,10 +159,14 @@ fun NuvioNavHost(
             ?: checkNotNull(LocalViewModelStoreOwner.current)
         CompositionLocalProvider(LocalViewModelStoreOwner provides navViewModelStoreOwner) {
             Box(modifier = Modifier.fillMaxSize()) {
-                LocalBackgroundTrailerController.current?.let { controller ->
-                    BackgroundTrailerLayer(controller = controller)
+                if (showConnectGuestGate) {
+                    ConnectGuestGateScreen(viewModel = connectViewModel)
+                } else {
+                    LocalBackgroundTrailerController.current?.let { controller ->
+                        BackgroundTrailerLayer(controller = controller)
+                    }
+                    PlaybackNavHost(navController, startDestination, hideBuiltInHeaders, discoverIsRoot)
                 }
-                PlaybackNavHost(navController, startDestination, hideBuiltInHeaders, discoverIsRoot)
             }
         }
     }
@@ -113,6 +180,35 @@ fun NuvioNavHost(
     com.nuvio.tv.livetv.sports.SportsHost(navController)
     // Live TV fork: pinned game scoreboards in the corner while something plays.
     com.nuvio.tv.livetv.sports.SportsPinsHost(navController)
+}
+
+private fun openConnectInPlayer(navController: NavHostController, spec: ConnectLaunchSpec): Boolean {
+    val route = Screen.Player.createRoute(
+        streamUrl = spec.streamUrl,
+        title = spec.title,
+        headers = spec.headers,
+        contentId = spec.contentId,
+        contentType = spec.contentType,
+        contentName = spec.title,
+        videoId = spec.videoId,
+        season = spec.season,
+        episode = spec.episode,
+        startFromBeginning = false,
+        profileId = spec.profileId,
+        connectSessionId = spec.sessionId,
+        connectItemId = spec.itemId,
+        connectGuest = spec.isGuest,
+        connectManaged = true,
+        connectStartPositionMs = spec.startPositionMs,
+        connectLoadSavedProgress = spec.loadSavedProgress,
+        connectNextRef = spec.nextRef
+    )
+    if (navController.currentDestination?.route == Screen.Player.route) {
+        navController.popBackStack()
+    }
+    return runCatching {
+        navController.navigate(route) { launchSingleTop = true }
+    }.isSuccess
 }
 
 // Root destinations carry the legacy sidebar inset themselves so the NavHost container
@@ -1210,6 +1306,41 @@ private fun PlaybackNavHost(
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
+                },
+                navArgument("connectSessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("connectItemId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("connectGuest") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = "false"
+                },
+                navArgument("connectManaged") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = "false"
+                },
+                navArgument("connectStartPositionMs") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("connectLoadSavedProgress") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = "false"
+                },
+                navArgument("connectNextRef") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 }
             )
         ) { backStackEntry ->
@@ -1258,6 +1389,12 @@ private fun PlaybackNavHost(
 
             PlayerScreen(
                 onBackPress = { currentVideoId, currentSeason, currentEpisode, autoPlayEnabled, playbackCompleted ->
+                    if (backStackEntry.arguments?.getString("connectManaged")?.toBooleanStrictOrNull() == true) {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Screen.Home.route) { launchSingleTop = true }
+                        }
+                        return@PlayerScreen
+                    }
                     val args = backStackEntry.arguments
                     // Live TV fork: a recording goes back to Recordings (it has no details page).
                     if (com.nuvio.tv.livetv.record.RecordingResume.isRecording(args?.getString("contentType"))) {
@@ -1379,6 +1516,14 @@ private fun PlaybackNavHost(
                     }
                 },
                 onPlaybackEnded = { nextVideoId, nextSeason, nextEpisode, exitReason ->
+                    val connectManagedPlayer = backStackEntry.arguments
+                        ?.getString("connectManaged")?.toBooleanStrictOrNull() == true
+                    if (connectManagedPlayer) {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Screen.Home.route) { launchSingleTop = true }
+                        }
+                        return@PlayerScreen
+                    }
                     val args = backStackEntry.arguments
                     // Live TV fork: a recording that finishes goes back to Recordings.
                     if (com.nuvio.tv.livetv.record.RecordingResume.isRecording(args?.getString("contentType"))) {
@@ -2006,8 +2151,13 @@ private fun PlaybackNavHost(
                 onNavigateToLicensesAttributions = {
                     navController.navigate(Screen.LicensesAttributions.route)
                 },
-                onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) }
+                onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) },
+                onNavigateToConnect = { navController.navigate(Screen.Connect.route) { launchSingleTop = true } }
             )
+        }
+
+        composable(Screen.Connect.route) {
+            ConnectSettingsScreen(onBack = { navController.popBackStack() })
         }
 
         composable(
