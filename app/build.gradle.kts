@@ -144,7 +144,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1086
-        versionName = "0.1.0-alpha.10"
+        versionName = "0.1.0-alpha.11"
         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
         // build; -PfastTsRewind=false turns it off.
         buildConfigField("boolean", "FAST_TS_REWIND",

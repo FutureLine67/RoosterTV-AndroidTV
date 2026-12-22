@@ -51,7 +51,7 @@ jobs:
           variant=${{ matrix.variant }}
           tasks=(":app:assemble${variant}Release")
           if [[ "$variant" == Playstore ]]; then tasks+=(":app:bundlePlaystoreRelease"); fi
-          ./gradlew "${tasks[@]}" -PunsignedForLocalSigning=true -PlivetvBuildNumber=10 \
+          ./gradlew "${tasks[@]}" -PunsignedForLocalSigning=true -PlivetvBuildNumber=11 \
             -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-parallel --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
             -x "lintVitalAnalyze${variant}Release" -x "lintVitalReport${variant}Release" -x "lintVital${variant}Release"
