@@ -192,6 +192,10 @@ android {
         buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
         buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
+        // Optional Connect service override for staging and emulator tests; empty uses production.
+        val connectBaseUrl = (findProperty("connectBaseUrl") as String?)?.trim().orEmpty()
+            .ifBlank { resolveProperty(devProperties, localProperties, "CONNECT_BASE_URL", "") }
+        buildConfigField("String", "CONNECT_BASE_URL", buildConfigString(connectBaseUrl))
 
         // In-app updater (GitHub Releases)
         buildConfigField("String", "GITHUB_OWNER", "\"\"")

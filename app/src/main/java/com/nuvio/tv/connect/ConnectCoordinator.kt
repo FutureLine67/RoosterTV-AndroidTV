@@ -41,7 +41,10 @@ class ConnectCoordinator @Inject constructor(
     private val liveRecents: ConnectLiveRecents
 ) : ConnectPlaybackReporter {
     private val store = ConnectIdentityStore(context)
-    private val api = ConnectApi(okHttpClient)
+    private val api = ConnectApi(
+        okHttpClient,
+        BuildConfig.CONNECT_BASE_URL.ifBlank { ConnectPolicy.DEFAULT_BASE_URL + ConnectPolicy.BASE_PATH }
+    )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sinks = CopyOnWriteArrayList<ConnectPlaybackSink>()
     private val eventMutex = Mutex()
