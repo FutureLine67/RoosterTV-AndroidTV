@@ -242,6 +242,8 @@ private fun openConnectInPlayer(navController: NavHostController, spec: ConnectL
         headers = spec.headers,
         contentId = spec.contentId,
         contentType = spec.contentType,
+        // Handed-off live channels must open as live in the player, not as VOD with a live URL.
+        streamType = if (spec.contentType == "live") "live" else null,
         contentName = spec.title,
         videoId = spec.videoId,
         season = spec.season,
