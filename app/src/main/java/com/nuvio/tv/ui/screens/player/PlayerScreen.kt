@@ -2180,7 +2180,8 @@ fun PlayerScreen(
         // Audio track dialog
         AudioSelectionOverlay(
             visible = uiState.showAudioOverlay,
-            tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks },
+            tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks }
+                .sortedByDescending { DevicePlaybackLanguage.matches(it.language) },
             selectedIndex = uiState.serverAudioTracks.firstOrNull { it.isSelected }?.index ?: uiState.selectedAudioTrackIndex,
             audioDelayMs = uiState.audioDelayMs,
             audioAmplificationDb = uiState.audioAmplificationDb,

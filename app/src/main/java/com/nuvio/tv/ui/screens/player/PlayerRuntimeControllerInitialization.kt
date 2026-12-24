@@ -342,7 +342,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             applyEffectiveAudioDelay()
             cachedDecoderPriority = playerSettings.decoderPriority
             val preferredAudioLanguages = resolvePreferredAudioLanguages(
-                preferredAudioLanguage = playerSettings.preferredAudioLanguage,
+                preferredAudioLanguage = preferredStartupAudioLanguage(playerSettings.preferredAudioLanguage),
                 secondaryPreferredAudioLanguage = playerSettings.secondaryPreferredAudioLanguage,
                 deviceLanguages = resolveDeviceAudioLanguages(),
                 contentOriginalLanguage = contentLanguage

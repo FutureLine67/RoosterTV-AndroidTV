@@ -136,6 +136,18 @@ class OnDemandViewModel @Inject constructor(
         return id
     }
 
+    internal val playbackProfileId: Int get() = prefs.currentProfile
+
+    internal suspend fun playbackCatalogId(item: VodItem): String? {
+        pinned(item)?.meta?.id?.let { return it }
+        val cached = VodHomeIds.matchId(VodHomeIds.metaId(item.uid))
+        if (cached != null && !cached.startsWith("tmdb:")) return cached
+        return kotlinx.coroutines.withTimeoutOrNull(2500) {
+            val imdb = imdbFor(item)
+            imdb ?: cached ?: matchAny(item, urgent = true)?.meta?.id
+        } ?: cached ?: item.tmdbId?.toIntOrNull()?.takeIf { it > 0 }?.let { "tmdb:$it" }
+    }
+
     private fun matchTitle(item: VodItem) = OnDemandDatabase.displayTitle(item.name)
 
     /**

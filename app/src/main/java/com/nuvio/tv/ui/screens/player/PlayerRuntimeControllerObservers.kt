@@ -465,7 +465,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             }
 
             val resolvedAudioLanguages = resolvePreferredAudioLanguages(
-                preferredAudioLanguage = settings.preferredAudioLanguage,
+                preferredAudioLanguage = preferredStartupAudioLanguage(settings.preferredAudioLanguage),
                 secondaryPreferredAudioLanguage = settings.secondaryPreferredAudioLanguage,
                 deviceLanguages = resolveDeviceAudioLanguages(),
                 contentOriginalLanguage = contentLanguage

@@ -242,11 +242,15 @@ fun HomeVodRowsHost(
             ),
             onPlay = { url, title, poster, season, episode, episodeName, adult ->
                 providerItem = null
-                // Played with the title's id, so Nuvio tracks progress (resume, Continue watching).
-                onPlay(
-                    url, title, if (item.kind == VodKind.SERIES) "series" else "movie", poster,
-                    if (adult) "" else VodHomeIds.metaId(item.uid), OnDemandDatabase.displayTitle(item.name), season, episode, episodeName
-                )
+                scope.launch {
+                    val profileId = vod.playbackProfileId
+                    val catalogId = if (adult) null else vod.playbackCatalogId(item)
+                    if (vod.playbackProfileId != profileId) return@launch
+                    onPlay(
+                        url, title, if (item.kind == VodKind.SERIES) "series" else "movie", poster,
+                        catalogId.orEmpty(), OnDemandDatabase.displayTitle(item.name), season, episode, episodeName
+                    )
+                }
             }
         )
     }

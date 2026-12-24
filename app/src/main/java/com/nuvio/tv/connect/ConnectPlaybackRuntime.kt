@@ -1,9 +1,12 @@
 package com.nuvio.tv.connect
 
+import android.util.Log
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.domain.repository.StreamRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -156,6 +159,16 @@ class ConnectPlaybackSinkImpl @Inject constructor(
     private val profileManager: ProfileManager
 ) : ConnectPlaybackSink {
 
+    /** Navigation and player launch must run on the main thread. */
+    private suspend fun openOnMain(spec: ConnectLaunchSpec): String = withContext(Dispatchers.Main.immediate) {
+        try {
+            if (ConnectPlaybackBridge.requestOpen(spec)) "applied" else "rejected"
+        } catch (error: Throwable) {
+            Log.e("RoosterConnect", "Connect player open failed for session ${spec.sessionId}", error)
+            "rejected"
+        }
+    }
+
     override suspend fun openItem(request: ConnectPlaybackRequest): String {
         if (request.mode == "local") {
             val resolved = exactLookup.resolve(request) ?: return "no_exact_match"
@@ -183,7 +196,7 @@ class ConnectPlaybackSinkImpl @Inject constructor(
                 nextContentJson = null,
                 nextPreviewTitle = null
             )
-            return if (ConnectPlaybackBridge.requestOpen(spec)) "applied" else "rejected"
+            return openOnMain(spec)
         }
 
         val descriptor = request.descriptor ?: return "unsupported_media"
@@ -221,19 +234,29 @@ class ConnectPlaybackSinkImpl @Inject constructor(
                 nextContentJson = request.nextContentJson,
                 nextPreviewTitle = request.nextPreviewTitle
             )
-        return if (ConnectPlaybackBridge.requestOpen(spec)) "applied" else "rejected"
+        return openOnMain(spec)
     }
 
     override suspend fun applyCommand(command: ConnectCommand): String {
-        return when (val intent = ConnectCommandRules.parse(command.action, command.argsJson)) {
-            is ConnectCommandIntent.Navigate ->
-                if (ConnectPlaybackBridge.dispatchNavigation(intent.action)) "applied" else "skipped"
+        val intent = ConnectCommandRules.parse(command.action, command.argsJson)
+        if (intent is ConnectCommandIntent.Stop) return closeForStop(command)
+        return when (intent) {
+            is ConnectCommandIntent.Navigate -> withContext(Dispatchers.Main.immediate) {
+                try {
+                    if (ConnectPlaybackBridge.dispatchNavigation(intent.action)) "applied" else "skipped"
+                } catch (error: Throwable) {
+                    Log.e("RoosterConnect", "Connect navigation '${intent.action}' failed", error)
+                    "rejected"
+                }
+            }
             ConnectCommandIntent.Rejected -> "rejected"
             is ConnectCommandIntent.Skipped -> "skipped"
-            else -> {
-                val controls = ConnectPlaybackBridge.activeControls ?: return "rejected"
-                if (command.expectedSessionId != null && controls.sessionId != command.expectedSessionId) return "rejected"
-                if (command.expectedItemId != null && controls.itemId != command.expectedItemId) return "rejected"
+            // Player controls touch the player, so they must run on the main thread like
+            // navigation and stop above (the coordinator loop is on IO).
+            else -> withContext(Dispatchers.Main.immediate) {
+                val controls = ConnectPlaybackBridge.activeControls ?: return@withContext "rejected"
+                if (command.expectedSessionId != null && controls.sessionId != command.expectedSessionId) return@withContext "rejected"
+                if (command.expectedItemId != null && controls.itemId != command.expectedItemId) return@withContext "rejected"
                 val applied = when (intent) {
                     is ConnectCommandIntent.SetPaused -> controls.setPaused(intent.paused)
                     is ConnectCommandIntent.SeekTo -> controls.seekTo(intent.positionMs)
@@ -243,15 +266,39 @@ class ConnectPlaybackSinkImpl @Inject constructor(
                     is ConnectCommandIntent.ShowInfo -> controls.showInfo(intent.show)
                     ConnectCommandIntent.CancelNext -> controls.cancelNext()
                     is ConnectCommandIntent.SetRate -> controls.setRate(intent.rate)
-                    ConnectCommandIntent.Stop -> {
-                        val stopped = controls.stop()
-                        ConnectPlaybackBridge.requestClose()
-                        stopped
-                    }
+                    else -> false
                 }
                 if (applied) "applied" else "skipped"
             }
         }
+    }
+
+    /**
+     * A stop can arrive while the player is still opening, before it registers its controls.
+     * Player access and navigation run on the main thread (the coordinator loop is on IO).
+     * Close the player view in every case so the stream cannot keep playing behind the gate.
+     */
+    private suspend fun closeForStop(command: ConnectCommand): String = withContext(Dispatchers.Main.immediate) {
+        val controls = ConnectPlaybackBridge.activeControls
+        if (controls != null) {
+            if (command.expectedSessionId != null && controls.sessionId != command.expectedSessionId) return@withContext "rejected"
+            if (command.expectedItemId != null && controls.itemId != command.expectedItemId) return@withContext "rejected"
+        }
+        val stopped = if (controls != null) {
+            try {
+                controls.stop()
+            } catch (error: Throwable) {
+                Log.e("RoosterConnect", "Connect player stop failed", error)
+                false
+            }
+        } else false
+        val closed = if (stopped) false else try {
+            ConnectPlaybackBridge.requestClose()
+        } catch (error: Throwable) {
+            Log.e("RoosterConnect", "Connect player close failed", error)
+            false
+        }
+        if (stopped || closed) "applied" else "skipped"
     }
 }
 

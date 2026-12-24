@@ -191,7 +191,7 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
             val hasUserAudioSelection = persistedTrackPreference?.audio != null
             if (!hasUserAudioSelection) {
                 val playerSettings = playerSettingsDataStore.playerSettings.first()
-                if (playerSettings.preferredAudioLanguage == AudioLanguageOption.ORIGINAL) {
+                if (preferredStartupAudioLanguage(playerSettings.preferredAudioLanguage) == AudioLanguageOption.ORIGINAL) {
                     val resolved = resolvePreferredAudioLanguages(
                         preferredAudioLanguage = playerSettings.preferredAudioLanguage,
                         secondaryPreferredAudioLanguage = playerSettings.secondaryPreferredAudioLanguage,

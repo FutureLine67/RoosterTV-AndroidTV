@@ -291,8 +291,8 @@ private fun AudioLanguageSelectionDialog(
     onDismiss: () -> Unit
 ) {
     val specialOptions = listOf(
-        AudioLanguageOption.DEFAULT to stringResource(R.string.audio_lang_default),
         AudioLanguageOption.DEVICE to stringResource(R.string.audio_lang_device),
+        AudioLanguageOption.DEFAULT to stringResource(R.string.audio_lang_default),
         AudioLanguageOption.ORIGINAL to stringResource(R.string.audio_lang_original)
     )
     val originalHint = stringResource(R.string.audio_lang_original_hint)

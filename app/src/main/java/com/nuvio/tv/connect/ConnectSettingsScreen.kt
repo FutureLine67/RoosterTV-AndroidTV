@@ -4,6 +4,7 @@ package com.nuvio.tv.connect
 
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +49,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
@@ -70,18 +73,28 @@ fun ConnectSettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(
-                    text = "Rooster TV Connect",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = NuvioTheme.colors.TextPrimary,
-                    fontWeight = FontWeight.SemiBold
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.rooster_connect_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp)
                 )
-                Text(
-                    text = "${state.receiverName} · ${ConnectPolicy.connectionStatusLabel(state.presence)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary
-                )
+                Column {
+                    Text(
+                        text = "Rooster TV Connect",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = NuvioTheme.colors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${state.receiverName} · ${ConnectPolicy.connectionStatusLabel(state.presence)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                }
             }
             ConnectButton(label = "Back", onClick = onBack)
         }
@@ -121,10 +134,6 @@ fun ConnectSettingsScreen(
                     ConnectButton(label = "Choose profile", onClick = viewModel::chooseProfile)
                 }
             }
-        }
-
-        state.prompt?.let { prompt ->
-            PromptCard(prompt = prompt, armed = state.promptArmed, viewModel = viewModel)
         }
 
         state.activeSession?.let { session ->
@@ -186,7 +195,7 @@ fun ConnectSettingsScreen(
 }
 
 @Composable
-private fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel) {
+internal fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel) {
     val challenge = state.challenge
     if (challenge == null) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -199,16 +208,20 @@ private fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel)
         }
         return
     }
-    var nowTick by remember(challenge.challengeId) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    // The deadline is fixed when the code arrives (monotonic clock). Leaving and re-entering
+    // this screen shows the true time left or the expired state, not a fresh countdown.
+    var nowTick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(challenge.challengeId) {
-        val started = SystemClock.elapsedRealtime()
         while (true) {
-            delay(500)
-            nowTick = started
+            delay(250)
+            nowTick = SystemClock.elapsedRealtime()
         }
     }
-    val elapsed = (SystemClock.elapsedRealtime() - nowTick).coerceAtLeast(0L)
-    val remaining = ConnectPolicy.remainingMs(challenge.expiresAtMs, challenge.issuedAtServerMs + elapsed)
+    val remaining = if (challenge.localExpiresAtElapsedMs > 0L) {
+        (challenge.localExpiresAtElapsedMs - nowTick).coerceAtLeast(0L)
+    } else {
+        ConnectPolicy.remainingMs(challenge.expiresAtMs, challenge.issuedAtServerMs)
+    }
     val expired = remaining <= 0L
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Pair a guest", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
@@ -247,7 +260,7 @@ private fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel)
 }
 
 @Composable
-private fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: ConnectViewModel) {
+internal fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: ConnectViewModel) {
     val declineFocus = remember(prompt.promptId) { FocusRequester() }
     LaunchedEffect(prompt.promptId) {
         runCatching { declineFocus.requestFocus() }
@@ -364,7 +377,7 @@ private fun QrCode(payload: String) {
 }
 
 @Composable
-private fun ConnectCard(content: @Composable () -> Unit) {
+internal fun ConnectCard(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -374,7 +387,7 @@ private fun ConnectCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ConnectButton(
+internal fun ConnectButton(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,

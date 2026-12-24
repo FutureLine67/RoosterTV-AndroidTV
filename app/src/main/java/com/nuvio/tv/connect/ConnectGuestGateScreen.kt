@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
@@ -39,7 +40,10 @@ import com.nuvio.tv.ui.theme.NuvioTheme
  * stays until a person deliberately selects a local profile on the TV.
  */
 @Composable
-fun ConnectGuestGateScreen(viewModel: ConnectViewModel = hiltViewModel()) {
+fun ConnectGuestGateScreen(
+    viewModel: ConnectViewModel = hiltViewModel(),
+    onSignIn: (() -> Unit)? = null
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val locks by viewModel.profileLocks.collectAsStateWithLifecycle()
@@ -69,6 +73,9 @@ fun ConnectGuestGateScreen(viewModel: ConnectViewModel = hiltViewModel()) {
                 color = NuvioTheme.colors.TextPrimary,
                 fontWeight = FontWeight.Bold
             )
+            state.lastError?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            }
             when {
                 pinTarget != null -> {
                     val pid = pinTarget!!
@@ -121,7 +128,7 @@ fun ConnectGuestGateScreen(viewModel: ConnectViewModel = hiltViewModel()) {
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (profiles.isEmpty()) {
                         Text(
-                            "Sign in or choose a profile to continue.",
+                            "Sign in or pair a guest to continue.",
                             color = NuvioTheme.colors.TextSecondary
                         )
                     }
@@ -157,6 +164,22 @@ fun ConnectGuestGateScreen(viewModel: ConnectViewModel = hiltViewModel()) {
                         modifier = Modifier.focusRequester(primaryFocus)
                     ) {
                         Text("Choose profile")
+                    }
+                    // The gate must still allow the next visitor to pair a code, and a household
+                    // member to sign in, without leaving the guest screen.
+                    if (state.challenge == null) {
+                        Button(onClick = viewModel::requestPairingCode) {
+                            Text("Pair a guest")
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            ChallengeSection(state = state, viewModel = viewModel)
+                        }
+                    }
+                    if (onSignIn != null && !state.accountConnected) {
+                        Button(onClick = onSignIn) {
+                            Text("Sign in on this TV")
+                        }
                     }
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         runCatching { primaryFocus.requestFocus() }

@@ -47,7 +47,9 @@ data class Stream(
     val debridResolved: Boolean = false,
     val declaredType: String? = null,
     val builtInUsenetRank: Int? = null,
-    val addonGroupNameOverride: String? = null
+    val addonGroupNameOverride: String? = null,
+    val onDemandAudioLanguage: String? = null,
+    val onDemandCatalogLanguage: String? = null
 ) {
     val addonGroupName: String get() = addonGroupNameOverride ?: addonName
 

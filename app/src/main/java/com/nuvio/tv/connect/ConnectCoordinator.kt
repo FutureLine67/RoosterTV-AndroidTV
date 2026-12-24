@@ -2,6 +2,8 @@ package com.nuvio.tv.connect
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.auth.AuthManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,12 +21,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val TAG = "RoosterConnect"
+private const val FOREGROUND_RESYNC_MS = 15_000L
 
 /**
  * Process-scoped Connect receiver coordinator.
@@ -66,6 +72,9 @@ class ConnectCoordinator @Inject constructor(
     @Volatile private var foreground = false
     private var loopJob: Job? = null
     private val capabilities = ConnectCapabilities()
+    private val heartbeatMutex = Mutex()
+    @Volatile private var foregroundPushedAtElapsedMs = 0L
+    @Volatile private var foregroundPushedValue: Boolean? = null
 
     // ---- Lifecycle -------------------------------------------------------
 
@@ -74,12 +83,19 @@ class ConnectCoordinator @Inject constructor(
         foreground = active
         if (active) {
             _state.update { it.copy(presence = ConnectPresence.CONNECTING, lastError = null) }
+            // Tell the service the TV is in front again; a stored registration is reused here,
+            // so without this the service still sees the TV as backgrounded and refuses pairing.
+            launchForegroundPush()
             startLoop()
         } else {
             stopLoop()
             _state.update { it.copy(presence = ConnectPresence.BACKGROUND) }
-            scope.launch { sendHeartbeatQuietly(false) }
+            launchForegroundPush()
         }
+    }
+
+    private fun launchForegroundPush() {
+        scope.launch { pushForeground() }
     }
 
     fun retry() {
@@ -129,6 +145,12 @@ class ConnectCoordinator @Inject constructor(
                         updateRequired = false
                     )
                 }
+                // Re-assert the foreground flag while the loop runs. A heartbeat lost on a
+                // flaky network or a fast pause/resume would otherwise leave the service
+                // thinking the TV is in the background, which blocks pairing and phone control.
+                val stalePush = foregroundPushedValue != true ||
+                    SystemClock.elapsedRealtime() - foregroundPushedAtElapsedMs >= FOREGROUND_RESYNC_MS
+                if (foreground && stalePush) pushForeground()
                 val body = JSONObject()
                     .put("v", ConnectPolicy.PROTOCOL_VERSION)
                     .put("receiverId", registration.receiverId)
@@ -139,18 +161,42 @@ class ConnectCoordinator @Inject constructor(
                 attempt = 0
                 val inbox = parseInbox(response.result, response.serverTimeMs)
                 updatePrompt(inbox.prompts)
+                inbox.devices?.let { devices ->
+                    val previous = _state.value
+                    val knownGuests = previous.connectedDevices
+                        .filter { it.platform == "guest" }
+                        .map { it.receiverId }
+                        .toSet()
+                    val guestJoined = devices.any { it.platform == "guest" && it.receiverId !in knownGuests }
+                    if (previous.connectedDevices != devices || (guestJoined && previous.challenge != null)) {
+                        _state.update { current ->
+                            current.copy(
+                                connectedDevices = devices,
+                                // A guest code is single-use; once a guest is connected it is dead.
+                                challenge = if (guestJoined) null else current.challenge,
+                                guestPairingActive = if (guestJoined) false else current.guestPairingActive
+                            )
+                        }
+                    }
+                }
                 if (inbox.commands.isNotEmpty()) {
                     handleCommands(registration, inbox)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: ConnectApiException) {
-                handleLoopError(error)
-                if (error.updateRequired) {
-                    _state.update { it.copy(updateRequired = true, presence = ConnectPresence.ERROR) }
+                if (error.code == "OCCUPIED") {
+                    // A long poll cancelled by a quick move to the background can stay active on
+                    // the service for a moment. Wait quietly for it to end; show no error.
+                    delay((error.retryAfterMs ?: 1_000L).coerceIn(250L, 2_500L))
+                } else {
+                    handleLoopError(error)
+                    if (error.updateRequired) {
+                        _state.update { it.copy(updateRequired = true, presence = ConnectPresence.ERROR) }
+                    }
+                    if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
+                    delay(error.retryAfterMs?.coerceAtLeast(500L) ?: ConnectPolicy.backoffMs(attempt++, 0.2))
                 }
-                if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
-                delay(error.retryAfterMs?.coerceAtLeast(500L) ?: ConnectPolicy.backoffMs(attempt++, 0.2))
             } catch (error: Exception) {
                 _state.update {
                     it.copy(presence = ConnectPresence.ERROR, lastError = "The TV could not reach the service. Retrying…")
@@ -211,10 +257,16 @@ class ConnectCoordinator @Inject constructor(
         return registration
     }
 
-    private suspend fun sendHeartbeatQuietly(foregroundNow: Boolean) {
-        val registration = store.loadRegistration() ?: return
-        if (registration.expiresAtMs <= System.currentTimeMillis()) return
-        runCatching {
+    /**
+     * Tells the service whether the TV is in front. The flag is read inside the lock, so a
+     * fast pause/resume pair cannot reach the service out of order and leave it seeing
+     * background while the app is in front.
+     */
+    private suspend fun pushForeground(): Boolean = heartbeatMutex.withLock {
+        val registration = store.loadRegistration() ?: return@withLock false
+        if (registration.expiresAtMs <= System.currentTimeMillis()) return@withLock false
+        val active = foreground
+        try {
             api.post(
                 "receivers/heartbeat",
                 registration.receiverToken,
@@ -223,16 +275,32 @@ class ConnectCoordinator @Inject constructor(
                     .put("requestId", ConnectPolicy.newRequestId("hb"))
                     .put("receiverId", registration.receiverId)
                     .put("generation", registration.generation)
-                    .put("foreground", foregroundNow)
+                    .put("foreground", active)
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return@withLock false
         }
+        foregroundPushedAtElapsedMs = SystemClock.elapsedRealtime()
+        foregroundPushedValue = active
+        true
     }
 
     // ---- Pairing and guest flow -----------------------------------------
 
     fun requestPairingCode() {
         scope.launch {
-            val registration = runCatching { ensureRegistration() }.getOrNull() ?: return@launch
+            val registration = try {
+                ensureRegistration()
+            } catch (error: ConnectApiException) {
+                if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
+                _state.update { it.copy(lastError = error.message) }
+                return@launch
+            } catch (_: Exception) {
+                _state.update { it.copy(lastError = "Could not make a pairing code. Try again.") }
+                return@launch
+            }
             try {
                 val response = api.post(
                     "challenges",
@@ -245,13 +313,19 @@ class ConnectCoordinator @Inject constructor(
                 )
                 val result = response.result
                 val code = ConnectPolicy.normalizePairCode(result.optString("code")) ?: return@launch
+                val ttlMs = result.optLong("ttlMs", ConnectPolicy.PAIR_CODE_TTL_MS)
+                val expiresAtMs = result.optLong("expiresAtMs", response.serverTimeMs + ttlMs)
+                // Fix the local deadline now. A screen re-entry must not restart the countdown.
+                val localDeadlineMs = SystemClock.elapsedRealtime() +
+                    (expiresAtMs - response.serverTimeMs).coerceAtLeast(0L)
                 val challenge = ConnectChallenge(
                     challengeId = result.optString("challengeId"),
                     code = code,
                     qrHandle = result.optString("qrHandle").takeIf { it.isNotBlank() },
-                    expiresAtMs = result.optLong("expiresAtMs", response.serverTimeMs + ConnectPolicy.PAIR_CODE_TTL_MS),
-                    ttlMs = result.optLong("ttlMs", ConnectPolicy.PAIR_CODE_TTL_MS),
-                    issuedAtServerMs = response.serverTimeMs
+                    expiresAtMs = expiresAtMs,
+                    ttlMs = ttlMs,
+                    issuedAtServerMs = response.serverTimeMs,
+                    localExpiresAtElapsedMs = localDeadlineMs
                 )
                 _state.update {
                     it.copy(
@@ -444,15 +518,45 @@ class ConnectCoordinator @Inject constructor(
                 )
             )
         }
+        val devices = if (root.has("devices")) {
+            val list = mutableListOf<ConnectDeviceEntry>()
+            val deviceArray = root.optJSONArray("devices") ?: JSONArray()
+            for (i in 0 until deviceArray.length()) {
+                val item = deviceArray.optJSONObject(i) ?: continue
+                val name = item.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: "Device"
+                list.add(
+                    ConnectDeviceEntry(
+                        receiverId = item.optString("key"),
+                        name = name,
+                        platform = item.optString("platform").ifBlank { "phone" },
+                        presence = "online",
+                        status = item.optString("status").ifBlank { "connected" }
+                    )
+                )
+            }
+            list
+        } else null
         return ConnectInboxResult(
             commands = commands,
             prompts = prompts,
             cursor = root.optInt("cursor", store.loadCursor()),
             stateRevision = root.optLong("stateRevision", 0L),
             unchanged = root.optBoolean("unchanged", false),
-            serverTimeMs = serverTimeMs
+            serverTimeMs = serverTimeMs,
+            devices = devices
         )
     }
+
+    /** Runs one sink call and logs the failure instead of hiding it. */
+    private suspend fun runSinkCall(label: String, block: suspend () -> String): String =
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Log.e(TAG, "Connect $label failed", error)
+            "rejected"
+        }
 
     private fun updatePrompt(prompts: List<ConnectPrompt>) {
         val current = _state.value.prompt
@@ -550,7 +654,8 @@ class ConnectCoordinator @Inject constructor(
             else -> {
                 val sink = sinks.firstOrNull()
                     ?: return failedReceipt(command, "UNAVAILABLE", "No player is ready on the TV.")
-                val status = runCatching { sink.applyCommand(command) }.getOrDefault("rejected")
+                val status = runSinkCall("command ${command.action}") { sink.applyCommand(command) }
+                if (status == "rejected") Log.w(TAG, "Connect command ${command.action} was rejected")
                 when (status) {
                     "applied" -> appliedReceipt(command)
                     "skipped" -> skippedReceipt(command, "unsupported_or_not_ready")
@@ -657,8 +762,11 @@ class ConnectCoordinator @Inject constructor(
             endPlaybackInternal(sessionId, itemId, "error", positionMs, null, "ended", forceGate = false)
             return failedReceipt(command, "UNAVAILABLE", "No player is ready on the TV.")
         }
-        val status = runCatching { sink.openItem(request) }.getOrDefault("rejected")
-        if (status != "applied") ConnectPlaybackBridge.setPendingNext(null)
+        val status = runSinkCall("openItem") { sink.openItem(request) }
+        if (status != "applied") {
+            Log.w(TAG, "Connect openItem gave '$status' for session $sessionId item $itemId")
+            ConnectPlaybackBridge.setPendingNext(null)
+        }
         return when (status) {
             "applied" -> appliedReceipt(command)
             "no_exact_match" -> {
@@ -692,7 +800,8 @@ class ConnectCoordinator @Inject constructor(
         }
         val successor = runCatching { JSONObject(nextContentJson) }.getOrNull() ?: return@withLock false
         if (successor.optString("kind").isBlank()) return@withLock false
-        val successorBody = JSONObject(successor.toString())
+        // The service expects successor = { content, preview? }; never add fields to the content.
+        val successorBody = JSONObject().put("content", successor)
         session.nextPreviewTitle?.takeIf { it.isNotBlank() }?.let { title ->
             successorBody.put("preview", JSONObject().put("title", title.take(256)))
         }
@@ -785,8 +894,9 @@ class ConnectCoordinator @Inject constructor(
             endPlaybackInternal(newSessionId, newItemId, "error", 0L, null, "ended", forceGate = false)
             return@withLock false
         }
-        val status = runCatching { sink.openItem(request) }.getOrDefault("rejected")
+        val status = runSinkCall("openItem(next)") { sink.openItem(request) }
         if (status == "applied") return@withLock true
+        Log.w(TAG, "Connect next openItem gave '$status' for session $newSessionId")
         endPlaybackInternal(newSessionId, newItemId, "error", 0L, null, "ended", forceGate = false)
         _state.update { it.copy(lastError = "The TV player could not open the next item.") }
         false
@@ -800,7 +910,14 @@ class ConnectCoordinator @Inject constructor(
         val session = _state.value.activeSession
         if (session == null) return appliedReceipt(command, JSONObject().put("alreadyClosed", true))
         val sink = sinks.firstOrNull()
-        if (sink != null) runCatching { sink.applyCommand(command) }
+        val status = if (sink != null) runCatching { sink.applyCommand(command) }.getOrNull() else null
+        if (status != "applied") {
+            // The player can still be loading and have no controls yet. Close its screen so it
+            // cannot keep playing behind the guest gate after the session ends.
+            withContext(Dispatchers.Main.immediate) {
+                runCatching { ConnectPlaybackBridge.requestClose() }
+            }
+        }
         val position = session.positionMs
         endPlaybackInternal(session.sessionId, session.itemId, "stopped", position, session.durationMs, "paused", forceGate = false)
         return appliedReceipt(command)
@@ -942,17 +1059,60 @@ class ConnectCoordinator @Inject constructor(
                     }
                 } catch (error: ConnectApiException) {
                     if (error.code == "STALE_STATE") {
-                        _state.update { current ->
-                            val active = current.activeSession
-                            if (active != null && active.sessionId == event.sessionId && active.itemId == event.itemId) {
-                                current.copy(activeSession = null, pendingHandoffTitle = null)
-                            } else current
-                        }
+                        // The POST may have committed while its response was lost, so the next
+                        // report reuses the same sequence and is refused. Move the local sequence
+                        // past it, then re-read the snapshot instead of dropping a session that
+                        // may still be playing.
+                        val attemptedSeq = store.loadEventSeq(event.sessionId, event.itemId) + 1
+                        store.saveEventSeq(event.sessionId, event.itemId, attemptedSeq)
+                        resyncActiveSession(registration, event.sessionId, event.itemId)
                     }
                 } catch (_: Exception) {
                     // A failed telemetry call never interrupts local playback or input.
                 }
             }
+        }
+    }
+
+    /** Re-reads the TV snapshot after an ambiguous event reply and keeps or clears the session. */
+    private suspend fun resyncActiveSession(
+        registration: ConnectReceiverRegistration,
+        sessionId: String,
+        itemId: String
+    ) {
+        val result = try {
+            api.get("state/${registration.receiverId}", registration.receiverToken).result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The service did not answer; keep the local session so controls keep working.
+            return
+        }
+        val snapshot = result.optJSONObject("snapshot")
+        val current = snapshot?.optJSONObject("current")
+        val matches = current != null &&
+            current.optString("sessionId") == sessionId &&
+            current.optString("itemId") == itemId
+        if (!matches) {
+            _state.update { state ->
+                val active = state.activeSession
+                if (active != null && active.sessionId == sessionId && active.itemId == itemId) {
+                    state.copy(activeSession = null, pendingHandoffTitle = null)
+                } else state
+            }
+            return
+        }
+        val live = current ?: return
+        _state.update { state ->
+            val active = state.activeSession
+            if (active == null || active.sessionId != sessionId || active.itemId != itemId) state
+            else state.copy(
+                activeSession = active.copy(
+                    state = live.optString("state").takeIf { it.isNotBlank() } ?: active.state,
+                    positionMs = live.optLong("positionMs", active.positionMs),
+                    watchConfirmed = active.watchConfirmed || live.optBoolean("watchConfirmed", false)
+                )
+            )
         }
     }
 

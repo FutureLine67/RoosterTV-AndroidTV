@@ -184,8 +184,8 @@ fun EssentialPlaybackSettingsContent(
             selectedLanguage = settings.preferredAudioLanguage,
             showNoneOption = false,
             extraOptions = listOf(
-                AudioLanguageOption.DEFAULT to stringResource(R.string.audio_lang_media_default),
                 AudioLanguageOption.DEVICE to stringResource(R.string.audio_lang_device),
+                AudioLanguageOption.DEFAULT to stringResource(R.string.audio_lang_media_default),
                 AudioLanguageOption.ORIGINAL to stringResource(R.string.audio_lang_original)
             ),
             onLanguageSelected = { language ->

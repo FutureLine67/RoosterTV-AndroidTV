@@ -8,6 +8,7 @@ import com.nuvio.tv.domain.model.ProxyHeaders
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamBehaviorHints
 import com.nuvio.tv.livetv.model.SourceLookupReport
+import com.nuvio.tv.ui.screens.player.DevicePlaybackLanguage
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -47,6 +48,31 @@ object OnDemandStreams {
      */
     @Volatile
     var offeredInStreams: Boolean = false
+
+    internal fun canAutoPlay(stream: Stream, device: String? = null): Boolean =
+        stream.addonName != GROUP_NAME || (
+            stream.onDemandAudioLanguage != null &&
+                DevicePlaybackLanguage.matches(stream.onDemandAudioLanguage, device ?: DevicePlaybackLanguage.code())
+            )
+
+    /** Preserve source group positions while putting device-language VOD streams first. */
+    internal fun preferDeviceLanguage(
+        streams: List<Stream>,
+        device: String? = null
+    ): List<Stream> {
+        val copies = streams.filter { it.addonName == GROUP_NAME }
+        if (copies.size < 2) return streams
+        val language = device ?: DevicePlaybackLanguage.code() ?: return streams
+        val ordered = copies.sortedBy { stream ->
+            when {
+                DevicePlaybackLanguage.matches(stream.onDemandAudioLanguage, language) -> 0
+                stream.onDemandAudioLanguage == null &&
+                    DevicePlaybackLanguage.matches(stream.onDemandCatalogLanguage, language) -> 1
+                else -> 2
+            }
+        }.iterator()
+        return streams.map { if (it.addonName == GROUP_NAME) ordered.next() else it }
+    }
 
     /** Auto-play may pick your provider's copy (set on, and its tab is first). */
     @Volatile
@@ -189,10 +215,12 @@ object OnDemandStreams {
                 ),
                 addonName = GROUP_NAME,
                 addonLogo = null,
+                onDemandAudioLanguage = t?.audioLanguageCode ?: t?.language,
+                onDemandCatalogLanguage = VodSourceEdition.label(s.title),
                 quality = quality,
                 qualityValue = t?.height ?: when (quality) { "4K" -> 2160; "1080p" -> 1080; "720p" -> 720; "SD" -> 480; else -> -1 }
             )
-        }
+        }.let { preferDeviceLanguage(it) }
     }
 
     /**
@@ -222,7 +250,9 @@ object OnDemandStreams {
         val head = "🎬 " + s.title + (s.year?.let { " ($it)" } ?: "") + (s.episodeTag?.let { " · $it" } ?: "")
         val line2 = listOfNotNull(
             t?.estimatedBytes?.let { "💾 ~" + formatSize(it) },
-            t?.language?.let { "🗣 $it" },
+            t?.language?.let { "🗣 $it audio" },
+            VodSourceEdition.label(s.title)?.let { "Catalog: $it" }
+                ?: if (t?.language.isNullOrBlank()) "Audio language unknown" else null,
             "📡 ${s.providerName}"
         ).joinToString(" | ")
         val video = listOfNotNull(

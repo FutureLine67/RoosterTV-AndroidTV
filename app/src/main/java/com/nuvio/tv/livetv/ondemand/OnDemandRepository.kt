@@ -1112,8 +1112,16 @@ class OnDemandRepository @Inject constructor(
         if (!contentReady()) return@withContext emptyList()
         val candidates = LinkedHashMap<String, VodItem>()
         tmdbId?.let { id -> runCatching { db.byTmdb(kind, id) }.getOrDefault(emptyList()).forEach { candidates[it.uid] = it } }
-        if (title.isNotBlank()) {
-            runCatching { db.byTitle(kind, title) }.getOrDefault(emptyList())
+        val alternateTitle = if (kind == VodKind.SERIES) {
+            when (OnDemandDatabase.coreKey(title)) {
+                "legendsoftomorrow" -> "DC's Legends of Tomorrow"
+                "dcslegendsoftomorrow" -> "Legends of Tomorrow"
+                else -> null
+            }
+        } else null
+        for (name in listOfNotNull(title.takeIf { it.isNotBlank() }, alternateTitle)) {
+            runCatching { db.byTitle(kind, name) }.getOrDefault(emptyList())
+                .plus(runCatching { db.bySourceEdition(kind, name) }.getOrDefault(emptyList()))
                 .filter { year == null || it.year == null || kotlin.math.abs(it.year - year) <= 1 }
                 .forEach { candidates.putIfAbsent(it.uid, it) }
         }
@@ -1144,21 +1152,22 @@ class OnDemandRepository @Inject constructor(
             val name = runCatching { db.categoryName(item.playlistId, item.kind, item.categoryId) }.getOrNull().orEmpty()
             !com.nuvio.tv.livetv.parental.ParentalControls.isLocked("vod:$uid", name, settings, user.lockedGroups)
         }
-        // Best copies first: by the quality in the name here (so a 4K copy isn't cut by the limit),
-        // then by what the provider reports about each file below.
-        val picked = allowed.sortedByDescending { qualityRank(qualityOf(it.name).orEmpty()) }.take(6)
-        // All copies are asked about at the same time (they used to go one after another, so six
-        // slow answers added up to minutes). A Stalker portal's copies still go one at a time:
-        // a portal works through one session, and parallel requests can upset it.
-        val playlists = picked.map { it.playlistId }.distinct().associateWith { playlist(it) }
-        val out: List<OnDemandSource> = kotlinx.coroutines.coroutineScope {
-            picked.groupBy { it.playlistId }.map { (plId, items) ->
-                async {
-                    val pl = playlists[plId] ?: return@async emptyList<OnDemandSource>()
-                    if (pl.isStalker) items.mapNotNull { sourceOf(it, pl, kind, season, episode) }
-                    else items.map { item -> async { sourceOf(item, pl, kind, season, episode) } }.awaitAll().filterNotNull()
-                }
-            }.awaitAll().flatten()
+        // Check every copy in bounded batches. A Stalker portal uses one session,
+        // so its copies must be checked in sequence within each batch.
+        val ranked = allowed.sortedByDescending { qualityRank(qualityOf(it.name).orEmpty()) }
+        val playlists = ranked.map { it.playlistId }.distinct().associateWith { playlist(it) }
+        val out = mutableListOf<OnDemandSource>()
+        for (batch in ranked.chunked(6)) {
+            out += kotlinx.coroutines.coroutineScope {
+                batch.groupBy { it.playlistId }.map { (plId, items) ->
+                    async {
+                        val pl = playlists[plId] ?: return@async emptyList<OnDemandSource>()
+                        if (pl.isStalker) items.mapNotNull { sourceOf(it, pl, kind, season, episode) }
+                        else items.map { item -> async { sourceOf(item, pl, kind, season, episode) } }
+                            .awaitAll().filterNotNull()
+                    }
+                }.awaitAll().flatten()
+            }
         }
         // Highest quality first (4K, 1080p, 720p, SD); copies with no hint keep their order, last.
         out.sortedByDescending { sourceRank(it) }

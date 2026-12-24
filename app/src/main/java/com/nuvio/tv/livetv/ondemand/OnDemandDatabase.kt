@@ -1391,6 +1391,19 @@ class OnDemandDatabase @Inject constructor(@ApplicationContext private val appCo
     fun byTitle(kind: VodKind, title: String): List<VodItem> =
         query("SELECT * FROM items WHERE kind = ? AND norm = ?", arrayListOf(kind.key, normalize(title)))
 
+    fun bySourceEdition(kind: VodKind, title: String): List<VodItem> {
+        val base = normalize(title)
+        if (base.isBlank()) return emptyList()
+        val keys = VodSourceEdition.normalizedKeys(base)
+        val placeholders = keys.joinToString(",") { "?" }
+        return query(
+            "SELECT * FROM items WHERE kind = ? AND norm IN ($placeholders)",
+            listOf(kind.key) + keys
+        ).filter { item ->
+            VodSourceEdition.baseTitle(item.name)?.let(::normalize) == base
+        }
+    }
+
     fun item(playlistId: String, kind: VodKind, id: String): VodItem? =
         query("SELECT * FROM items WHERE pl = ? AND kind = ? AND id = ?", arrayListOf(playlistId, kind.key, id)).firstOrNull()
 

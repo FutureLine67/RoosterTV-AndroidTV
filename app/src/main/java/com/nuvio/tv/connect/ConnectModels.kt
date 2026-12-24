@@ -25,7 +25,9 @@ data class ConnectChallenge(
     val qrHandle: String?,
     val expiresAtMs: Long,
     val ttlMs: Long,
-    val issuedAtServerMs: Long
+    val issuedAtServerMs: Long,
+    /** Local monotonic deadline of the code. Keeps the countdown right when the screen is re-entered. */
+    val localExpiresAtElapsedMs: Long = 0L
 ) {
     val codeGroups: List<String> get() = ConnectPolicy.groupPairCode(code)
     val qrPayload: String? get() = qrHandle?.let { "roostertv://connect/pair?challenge=$challengeId&handle=$it" }
@@ -73,7 +75,9 @@ data class ConnectInboxResult(
     val cursor: Int,
     val stateRevision: Long,
     val unchanged: Boolean,
-    val serverTimeMs: Long
+    val serverTimeMs: Long,
+    /** Devices the TV shows as connected; null when the response has no device list. */
+    val devices: List<ConnectDeviceEntry>? = null
 )
 
 data class ConnectDescriptor(

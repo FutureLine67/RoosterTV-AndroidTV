@@ -75,6 +75,15 @@ import com.nuvio.tv.connect.ConnectLaunchSpec
 import com.nuvio.tv.connect.ConnectPlaybackBridge
 import com.nuvio.tv.connect.ConnectSettingsScreen
 import com.nuvio.tv.connect.ConnectViewModel
+import com.nuvio.tv.connect.PromptCard
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.ui.screens.settings.SupportersContributorsScreen
 import com.nuvio.tv.ui.screens.settings.ThemeSettingsScreen
@@ -101,11 +110,22 @@ fun NuvioNavHost(
     val connectBackStackEntry by navController.currentBackStackEntryAsState()
     val connectRoute = connectBackStackEntry?.destination?.route
     val onConnectPlayerRoute = connectRoute == Screen.Player.route || connectRoute?.startsWith("player/") == true
-    val showConnectGuestGate = com.nuvio.tv.connect.ConnectNextRules.shouldShowGuestGate(
+    // The guest gate can step aside briefly for the sign-in page, then returns.
+    var gateSignInRequested by remember { mutableStateOf(false) }
+    var gateSignInShown by remember { mutableStateOf(false) }
+    val gateActive = com.nuvio.tv.connect.ConnectNextRules.shouldShowGuestGate(
         guestGate = connectState.guestGate,
         guestSessionActive = connectState.activeSession?.isGuest == true,
         onConnectPlayerRoute = onConnectPlayerRoute
     )
+    val showConnectGuestGate = gateActive && !gateSignInRequested
+    val connectPromptActive by rememberUpdatedState(connectState.prompt != null)
+    LaunchedEffect(gateActive) {
+        if (!gateActive) {
+            gateSignInRequested = false
+            gateSignInShown = false
+        }
+    }
     val connectActivity = LocalContext.current as? android.app.Activity
     DisposableEffect(navController, connectActivity) {
         ConnectPlaybackBridge.openHandler = { spec ->
@@ -118,7 +138,10 @@ fun NuvioNavHost(
             } else false
         }
         ConnectPlaybackBridge.navigationHandler = { action ->
-            when (action) {
+            // A phone remote must never move focus inside a consent prompt; only the physical
+            // TV remote can approve or decline it.
+            if (connectPromptActive) false
+            else when (action) {
                 "back" -> if (navController.previousBackStackEntry != null) {
                     navController.popBackStack()
                     true
@@ -160,12 +183,42 @@ fun NuvioNavHost(
         CompositionLocalProvider(LocalViewModelStoreOwner provides navViewModelStoreOwner) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (showConnectGuestGate) {
-                    ConnectGuestGateScreen(viewModel = connectViewModel)
+                    ConnectGuestGateScreen(
+                        viewModel = connectViewModel,
+                        onSignIn = { gateSignInRequested = true }
+                    )
                 } else {
+                    LaunchedEffect(gateSignInRequested, connectRoute) {
+                        if (!gateSignInRequested) return@LaunchedEffect
+                        val onAuth = connectRoute == Screen.AuthSignIn.route ||
+                            connectRoute == Screen.AuthQrSignIn.route
+                        if (onAuth) {
+                            gateSignInShown = true
+                        } else if (gateSignInShown) {
+                            gateSignInRequested = false
+                            gateSignInShown = false
+                        } else {
+                            navController.navigate(Screen.AuthSignIn.route) { launchSingleTop = true }
+                        }
+                    }
                     LocalBackgroundTrailerController.current?.let { controller ->
                         BackgroundTrailerLayer(controller = controller)
                     }
                     PlaybackNavHost(navController, startDestination, hideBuiltInHeaders, discoverIsRoot)
+                }
+                // Approval prompts (replace playback, host source, transfer control, profile PIN)
+                // must appear over whatever screen is open, not only on the Connect settings page.
+                connectState.prompt?.let { prompt ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(modifier = Modifier.widthIn(max = 720.dp).padding(32.dp)) {
+                            PromptCard(prompt = prompt, armed = connectState.promptArmed, viewModel = connectViewModel)
+                        }
+                    }
                 }
             }
         }
@@ -206,9 +259,13 @@ private fun openConnectInPlayer(navController: NavHostController, spec: ConnectL
     if (navController.currentDestination?.route == Screen.Player.route) {
         navController.popBackStack()
     }
-    return runCatching {
+    return try {
         navController.navigate(route) { launchSingleTop = true }
-    }.isSuccess
+        true
+    } catch (error: Throwable) {
+        android.util.Log.e("RoosterConnect", "Cannot open the Connect player for session ${spec.sessionId}", error)
+        false
+    }
 }
 
 // Root destinations carry the legacy sidebar inset themselves so the NavHost container

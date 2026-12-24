@@ -284,6 +284,20 @@ class ConnectPlaybackRulesTest {
     }
 
     @Test
+    fun `station ids map to the wire pattern and still match the channel`() {
+        assertEquals("pl_1_tvg_News_HD", ConnectExactRules.safeStationId("pl_1|tvg|News HD"))
+        assertEquals("x-9", ConnectExactRules.safeStationId("__-9"))
+        assertNull(ConnectExactRules.safeStationId("  |  "))
+        val rawKey = "pl_1|tvg|Türkiye Haber"
+        val safe = ConnectExactRules.safeStationId(rawKey)
+        assertNotNull(safe)
+        assertTrue(ConnectExactRules.matchesStationId(safe, rawKey, rawKey))
+        assertTrue(ConnectExactRules.matchesStationId(rawKey, rawKey, rawKey))
+        assertFalse(ConnectExactRules.matchesStationId(safe, "pl_2|tvg|Other", "pl_2|tvg|Other"))
+        assertFalse(ConnectExactRules.matchesStationId("", rawKey, rawKey))
+    }
+
+    @Test
     fun `event validation bounds advertised track lists`() {
         val active = ConnectActiveSession(
             sessionId = "s1", itemId = "i1", mode = "handoff", sourceMode = "phone", title = "Episode 4",

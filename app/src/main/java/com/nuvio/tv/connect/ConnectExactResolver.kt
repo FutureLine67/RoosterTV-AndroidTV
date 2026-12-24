@@ -32,6 +32,7 @@ data class ConnectVodCandidate(
 
 /** Pure exact-lookup and recent-eligibility rules, tested without Android or network services. */
 object ConnectExactRules {
+    private const val MAX_WIRE_ID = 96
     private val TMDB_ID = Regex("""(?i)^tmdb:(\d+)(?:$|[:/])""")
     private val IMDB_ID = Regex("""(?i)^(tt\d{7,10})(?:$|[:/\-])""")
 
@@ -108,6 +109,43 @@ object ConnectExactRules {
         if (playlistPresent && !playlistEnabled) return false
         if (locked || adult) return false
         return true
+    }
+
+    /**
+     * Maps any raw id to the Connect wire id pattern `^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$`.
+     * The phone applies the same mapping to live channel keys, so the TV recomputes it here
+     * to match a "Play using TV" request. Pure and deterministic.
+     */
+    fun safeStationId(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val mapped = buildString {
+            var replaced = false
+            for (char in value) {
+                val ok = char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' ||
+                    char == '.' || char == '_' || char == ':' || char == '-'
+                if (ok) {
+                    append(char)
+                    replaced = false
+                } else if (!replaced) {
+                    append('_')
+                    replaced = true
+                }
+            }
+        }.trimStart('_').take(MAX_WIRE_ID)
+        if (mapped.isEmpty()) return null
+        val first = mapped.first()
+        val startsAlnum = first in 'A'..'Z' || first in 'a'..'z' || first in '0'..'9'
+        return (if (startsAlnum) mapped else "x$mapped").take(MAX_WIRE_ID)
+    }
+
+    /** True when a wire station id names this channel (raw key or the phone's safe mapping of it). */
+    fun matchesStationId(stationId: String?, channelKey: String, baseKey: String): Boolean {
+        val wanted = stationId?.trim().orEmpty()
+        if (wanted.isEmpty() || channelKey.isBlank()) return false
+        if (wanted == channelKey || wanted == baseKey) return true
+        val safeWanted = safeStationId(wanted) ?: return false
+        return safeWanted == safeStationId(channelKey) || safeWanted == safeStationId(baseKey)
     }
 
     /** Member live/catch-up only, after confirmed playback, for a real channel in the TV lineup. */
@@ -199,14 +237,17 @@ class ConnectExactResolver @Inject constructor(
     suspend fun resolveLive(request: ConnectPlaybackRequest): ConnectResolvedSource? {
         val stationId = request.content.stationId?.trim().orEmpty()
         if (stationId.isEmpty()) return null
-        val baseKey = ChannelPlacement.baseKeyOf(stationId)
-        val channel = channelStore.displayChannels.value.firstOrNull { it.key == baseKey } ?: return null
+        // The phone sends a wire-safe mapping of its channel key, so match raw, base or safe id.
+        val channel = channelStore.displayChannels.value.firstOrNull {
+            ConnectExactRules.matchesStationId(stationId, it.key, ChannelPlacement.baseKeyOf(it.key))
+        } ?: return null
+        val baseKey = ChannelPlacement.baseKeyOf(channel.key)
         val user = prefs.userState.first()
         val settings = prefs.settings.first()
         val playlists = prefs.currentPlaylists()
         val playlist = playlists.firstOrNull { it.id == channel.sourceId }
         val allowed = ConnectExactRules.isChannelAllowed(
-            requestedKey = stationId,
+            requestedKey = channel.key,
             baseKey = baseKey,
             hiddenChannels = user.hiddenChannels,
             hiddenGroups = user.hiddenGroups,
@@ -281,9 +322,11 @@ class ConnectLiveRecents @Inject constructor(
 
     suspend fun recordConfirmed(session: ConnectActiveSession) {
         val kind = session.contentKind.orEmpty().lowercase()
-        val baseKey = session.stationKey?.trim()?.takeIf { it.isNotEmpty() }
-            ?.let { ChannelPlacement.baseKeyOf(it) } ?: return
-        val channel = channelStore.displayChannels.value.firstOrNull { it.key == baseKey }
+        val stationId = session.stationKey?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val channel = channelStore.displayChannels.value.firstOrNull {
+            ConnectExactRules.matchesStationId(stationId, it.key, ChannelPlacement.baseKeyOf(it.key))
+        } ?: return
+        val baseKey = ChannelPlacement.baseKeyOf(channel.key)
         var allowed = false
         if (channel != null) {
             allowed = runCatching {

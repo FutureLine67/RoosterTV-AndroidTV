@@ -9,6 +9,7 @@ import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamDebridCacheState
 import com.nuvio.tv.domain.model.indexOfPluginBingeMatch
 import com.nuvio.tv.domain.model.scraperIdFromPluginBingeGroup
+import com.nuvio.tv.livetv.ondemand.OnDemandStreams
 
 object StreamAutoPlaySelector {
     fun orderAddonStreams(
@@ -78,7 +79,7 @@ object StreamAutoPlaySelector {
      */
     fun selectBingeGroupMatch(streams: List<Stream>, targetBingeGroup: String): Stream? {
         if (targetBingeGroup.isBlank()) return null
-        val playableStreams = streams.filter { !it.isExternal() && isPlayable(it) }
+        val playableStreams = streams.filter { !it.isExternal() && isPlayable(it) && OnDemandStreams.canAutoPlay(it) }
         if (playableStreams.isEmpty()) return null
 
         val exact = playableStreams.firstOrNull { it.behaviorHints?.bingeGroup == targetBingeGroup }
@@ -100,7 +101,7 @@ object StreamAutoPlaySelector {
      */
     fun selectEarlyBingeGroupMatch(streams: List<Stream>, targetBingeGroup: String): Stream? {
         if (targetBingeGroup.isBlank()) return null
-        val visible = streams.filter { !it.isExternal() }
+        val visible = streams.filter { !it.isExternal() && OnDemandStreams.canAutoPlay(it) }
         val exact = visible.firstOrNull { it.behaviorHints?.bingeGroup == targetBingeGroup }
         if (exact != null) return exact
         if (scraperIdFromPluginBingeGroup(targetBingeGroup) == null) return null
@@ -147,6 +148,7 @@ object StreamAutoPlaySelector {
                 preferredBingeGroup?.trim() != com.nuvio.tv.livetv.ondemand.OnDemandStreams.BINGE_GROUP
         }
         val candidateStreams = sourceScopedStreams.filter { stream ->
+            if (!OnDemandStreams.canAutoPlay(stream)) return@filter false
             if (stream.serverTarget != null) {
                 true
             } else if (isAddonStream(stream)) {
@@ -164,7 +166,10 @@ object StreamAutoPlaySelector {
         if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
             // Best quality: when several links share the binge group, take the best of them.
             val sameGroup = if (mode == StreamAutoPlayMode.QUALITY_RANK) {
-                streams.filter { !it.isExternal() && it.behaviorHints?.bingeGroup == targetBingeGroup && isPlayable(it) }
+                streams.filter {
+                    !it.isExternal() && it.behaviorHints?.bingeGroup == targetBingeGroup &&
+                        isPlayable(it) && OnDemandStreams.canAutoPlay(it)
+                }
             } else {
                 emptyList()
             }

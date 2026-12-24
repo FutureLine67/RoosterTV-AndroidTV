@@ -2,6 +2,7 @@ package com.nuvio.tv.core.player
 
 import com.nuvio.tv.domain.model.DebridStreamPreferences
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.livetv.ondemand.OnDemandStreams
 
 /**
  * "Best quality first" for the source list: the order Best quality auto-play uses, worked out once for
@@ -16,7 +17,8 @@ class StreamListOrder private constructor(
     fun apply(streams: List<Stream>): List<Stream> {
         val keyed = streams.map { it to keyOf(it) }
         val kept = keyed.filter { (_, key) -> key !in hidden }.ifEmpty { keyed }
-        return kept.sortedBy { (_, key) -> position[key] ?: Int.MAX_VALUE }.map { it.first }
+        val ranked = kept.sortedBy { (_, key) -> position[key] ?: Int.MAX_VALUE }.map { it.first }
+        return OnDemandStreams.preferDeviceLanguage(ranked)
     }
 
     fun covers(streams: List<Stream>): Boolean = streams.all { keyOf(it) in position }
