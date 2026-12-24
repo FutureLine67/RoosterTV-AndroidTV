@@ -113,12 +113,17 @@ fun NuvioNavHost(
     // The guest gate can step aside briefly for the sign-in page, then returns.
     var gateSignInRequested by remember { mutableStateOf(false) }
     var gateSignInShown by remember { mutableStateOf(false) }
+    // A phone handoff that arrives while the guest gate hides the NavHost waits here until the
+    // NavHost is composed again and can open the player.
+    var pendingConnectOpen by remember { mutableStateOf<ConnectLaunchSpec?>(null) }
     val gateActive = com.nuvio.tv.connect.ConnectNextRules.shouldShowGuestGate(
         guestGate = connectState.guestGate,
         guestSessionActive = connectState.activeSession?.isGuest == true,
         onConnectPlayerRoute = onConnectPlayerRoute
     )
-    val showConnectGuestGate = gateActive && !gateSignInRequested
+    val showConnectGuestGate = gateActive && !gateSignInRequested && pendingConnectOpen == null
+    // Read by the bridge handler below, which must see the latest gate state.
+    val connectGateShowing by rememberUpdatedState(showConnectGuestGate)
     val connectPromptActive by rememberUpdatedState(connectState.prompt != null)
     LaunchedEffect(gateActive) {
         if (!gateActive) {
@@ -129,7 +134,14 @@ fun NuvioNavHost(
     val connectActivity = LocalContext.current as? android.app.Activity
     DisposableEffect(navController, connectActivity) {
         ConnectPlaybackBridge.openHandler = { spec ->
-            openConnectInPlayer(navController, spec)
+            if (connectGateShowing) {
+                // The guest gate is up, so the NavHost is not composed yet. Show it first;
+                // the effect below opens the player once the navigation graph exists.
+                pendingConnectOpen = spec
+                true
+            } else {
+                openConnectInPlayer(navController, spec)
+            }
         }
         ConnectPlaybackBridge.closeHandler = {
             if (navController.currentDestination?.route == Screen.Player.route) {
@@ -205,6 +217,15 @@ fun NuvioNavHost(
                         BackgroundTrailerLayer(controller = controller)
                     }
                     PlaybackNavHost(navController, startDestination, hideBuiltInHeaders, discoverIsRoot)
+                    if (pendingConnectOpen != null) {
+                        // Cover the host UI until the player opens; no flash of Home.
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                        LaunchedEffect(pendingConnectOpen, connectRoute) {
+                            val spec = pendingConnectOpen ?: return@LaunchedEffect
+                            openConnectInPlayer(navController, spec)
+                            pendingConnectOpen = null
+                        }
+                    }
                 }
                 // Approval prompts (replace playback, host source, transfer control, profile PIN)
                 // must appear over whatever screen is open, not only on the Connect settings page.
