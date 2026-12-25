@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.auth.AuthManager
+import com.nuvio.tv.domain.model.AuthState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -217,10 +218,16 @@ class ConnectCoordinator @Inject constructor(
     }
 
     private suspend fun ensureRegistration(force: Boolean = false): ConnectReceiverRegistration {
-        val ownerId = authManager.currentUserId
+        val authState = authManager.authState.value
+        val ownerId = (authState as? AuthState.FullAccount)?.userId
         val stored = store.loadRegistration()
-        if (!force && stored != null && stored.expiresAtMs > System.currentTimeMillis() + 60_000L && stored.ownerId == ownerId) {
-            return stored
+        val storedFresh = stored != null && stored.expiresAtMs > System.currentTimeMillis() + 60_000L
+        if (!force && stored != null && storedFresh) {
+            // Auth can pass through Loading during a token refresh. Reopening then would create
+            // a new room generation and close the active playback session as superseded.
+            if (authState is AuthState.Loading || stored.ownerId == ownerId) {
+                return stored
+            }
         }
         val (installationId, installationSecret) = store.ensureInstallation()
         val bearer = authManager.accessTokenOrNull()
@@ -610,8 +617,10 @@ class ConnectCoordinator @Inject constructor(
 
     private suspend fun handleCommands(registration: ConnectReceiverRegistration, inbox: ConnectInboxResult) {
         val results = JSONArray()
-        var highestSeq = inbox.cursor
         val savedCursor = store.loadCursor()
+        // The cursor to acknowledge is the last local command sequence, not the server's cursor
+        // field: after a room reset that field can be ahead of the new generation's commands.
+        var highestSeq = savedCursor
         for (command in inbox.commands) {
             highestSeq = maxOf(highestSeq, command.seq)
             val receipt = if (command.commandId.isNotBlank() && command.seq <= savedCursor) {
@@ -626,8 +635,9 @@ class ConnectCoordinator @Inject constructor(
             }
             results.put(receipt)
         }
-        // Save first: a lost ack then resends commands the TV must not run twice.
-        store.saveCursor(highestSeq)
+        // Save only after the service accepts the ack. Saving before lets a failed or cancelled
+        // ack leave the local cursor ahead of the service, so the next ack is rejected and a
+        // new registration closes the playing session as superseded.
         val ackBody = JSONObject()
             .put("v", ConnectPolicy.PROTOCOL_VERSION)
             .put("requestId", ConnectPolicy.newRequestId("ack"))
@@ -637,8 +647,11 @@ class ConnectCoordinator @Inject constructor(
             .put("results", results)
         try {
             api.post("inbox/ack", registration.receiverToken, ackBody)
+            store.saveCursor(highestSeq)
         } catch (error: ConnectApiException) {
-            if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
+            // A bad ack must not drop the registration: reopening creates a new room generation
+            // and closes the playing session. The next inbox poll detects a real stale token.
+            if (error.authLost) store.clearRegistration()
         }
     }
 
