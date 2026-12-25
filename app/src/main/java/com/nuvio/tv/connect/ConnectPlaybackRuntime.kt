@@ -44,6 +44,7 @@ interface ConnectPlayerControls {
     fun showInfo(show: Boolean): Boolean
     fun cancelNext(): Boolean
     fun setRate(rate: Float): Boolean
+    fun navigate(action: String): Boolean
     fun stop(): Boolean
 }
 
@@ -52,6 +53,7 @@ object ConnectPlaybackBridge {
     @Volatile var openHandler: ((ConnectLaunchSpec) -> Boolean)? = null
     @Volatile var closeHandler: (() -> Boolean)? = null
     @Volatile var navigationHandler: ((String) -> Boolean)? = null
+    @Volatile var navigationAllowed: (() -> Boolean)? = null
     @Volatile var activeControls: ConnectPlayerControls? = null
     @Volatile private var pendingNext: ConnectNextMeta? = null
     private val _upNext = MutableStateFlow<ConnectNextOffer?>(null)
@@ -60,6 +62,12 @@ object ConnectPlaybackBridge {
     fun requestOpen(spec: ConnectLaunchSpec): Boolean = openHandler?.invoke(spec) ?: false
     fun requestClose(): Boolean = closeHandler?.invoke() ?: false
     fun dispatchNavigation(action: String): Boolean = navigationHandler?.invoke(action) ?: false
+
+    /** Routes keys inside a Connect-managed player without depending on Compose focus. */
+    fun dispatchPlayerNavigation(action: String): Boolean {
+        if (navigationAllowed?.invoke() == false) return false
+        return activeControls?.navigate(action) ?: false
+    }
 
     fun setPendingNext(meta: ConnectNextMeta?) {
         pendingNext = meta
@@ -243,7 +251,9 @@ class ConnectPlaybackSinkImpl @Inject constructor(
         return when (intent) {
             is ConnectCommandIntent.Navigate -> withContext(Dispatchers.Main.immediate) {
                 try {
-                    if (ConnectPlaybackBridge.dispatchNavigation(intent.action)) "applied" else "skipped"
+                    val handled = ConnectPlaybackBridge.dispatchPlayerNavigation(intent.action) ||
+                        ConnectPlaybackBridge.dispatchNavigation(intent.action)
+                    if (handled) "applied" else "skipped"
                 } catch (error: Throwable) {
                     Log.e("RoosterConnect", "Connect navigation '${intent.action}' failed", error)
                     "rejected"

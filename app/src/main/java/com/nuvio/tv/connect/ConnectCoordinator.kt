@@ -56,6 +56,8 @@ class ConnectCoordinator @Inject constructor(
     private val eventMutex = Mutex()
     private val advanceMutex = Mutex()
     private var promptArmJob: Job? = null
+    private val handledCommands = LinkedHashMap<String, JSONObject>()
+    private val handledCommandsLock = Any()
 
     init {
         registerPlaybackSink(playbackSink)
@@ -591,14 +593,41 @@ class ConnectCoordinator @Inject constructor(
         }
     }
 
+    private fun cachedReceipt(command: ConnectCommand): JSONObject? = synchronized(handledCommandsLock) {
+        handledCommands[command.commandId]
+    }
+
+    private fun cacheReceipt(command: ConnectCommand, receipt: JSONObject) {
+        if (command.commandId.isBlank()) return
+        synchronized(handledCommandsLock) {
+            handledCommands[command.commandId] = receipt
+            if (handledCommands.size > 128) {
+                val oldest = handledCommands.keys.firstOrNull()
+                if (oldest != null) handledCommands.remove(oldest)
+            }
+        }
+    }
+
     private suspend fun handleCommands(registration: ConnectReceiverRegistration, inbox: ConnectInboxResult) {
         val results = JSONArray()
         var highestSeq = inbox.cursor
+        val savedCursor = store.loadCursor()
         for (command in inbox.commands) {
-            val receipt = executeCommand(registration, command)
             highestSeq = maxOf(highestSeq, command.seq)
+            val receipt = if (command.commandId.isNotBlank() && command.seq <= savedCursor) {
+                // An ack lost on a flaky network must not replay an already handled openItem.
+                cachedReceipt(command) ?: skippedReceipt(command, "already_processed")
+            } else if (command.commandId.isNotBlank()) {
+                cachedReceipt(command) ?: executeCommand(registration, command).also {
+                    cacheReceipt(command, it)
+                }
+            } else {
+                executeCommand(registration, command)
+            }
             results.put(receipt)
         }
+        // Save first: a lost ack then resends commands the TV must not run twice.
+        store.saveCursor(highestSeq)
         val ackBody = JSONObject()
             .put("v", ConnectPolicy.PROTOCOL_VERSION)
             .put("requestId", ConnectPolicy.newRequestId("ack"))
@@ -608,7 +637,6 @@ class ConnectCoordinator @Inject constructor(
             .put("results", results)
         try {
             api.post("inbox/ack", registration.receiverToken, ackBody)
-            store.saveCursor(highestSeq)
         } catch (error: ConnectApiException) {
             if (error.authLost || error.code == "STALE_STATE") store.clearRegistration()
         }
@@ -674,6 +702,11 @@ class ConnectCoordinator @Inject constructor(
         val itemId = args.optString("itemId")
         if (sessionId.isBlank() || itemId.isBlank()) {
             return failedReceipt(command, "INVALID_REQUEST", "The item reference is not valid.")
+        }
+        val openActive = _state.value.activeSession
+        if (openActive != null && openActive.sessionId == sessionId && openActive.itemId == itemId) {
+            // Duplicate openItem for the item already on screen: do not reopen or restart it.
+            return appliedReceipt(command)
         }
         val contentJson = args.optJSONObject("content") ?: JSONObject()
         val content = parseContent(contentJson)
@@ -1143,9 +1176,9 @@ class ConnectCoordinator @Inject constructor(
         if (
             active != null &&
             sessionId != null && itemId != null &&
-            active.sessionId == sessionId && active.itemId != itemId
+            (active.sessionId != sessionId || active.itemId != itemId)
         ) {
-            // A late callback from the previous item cannot close the advanced item.
+            // A late callback from an old player cannot close the current session or item.
             return
         }
         val body = JSONObject()

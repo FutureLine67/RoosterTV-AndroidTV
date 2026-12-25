@@ -1752,6 +1752,15 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         return super.dispatchKeyEvent(event)
     }
 
+    /** Dispatches a phone-remote key without physical-remote gesture remapping or buffering. */
+    fun dispatchConnectKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            com.nuvio.tv.livetv.home.LiveTvHomeFocus.lastKeyAt = android.os.SystemClock.uptimeMillis()
+        }
+        if (ambientIdleController.consumeKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         if (!hasFocus) remoteInputRouter.cancelPending()
         super.onWindowFocusChanged(hasFocus)

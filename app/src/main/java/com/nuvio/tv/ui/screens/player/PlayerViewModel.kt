@@ -60,6 +60,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
+private const val CONNECT_ERROR_GRACE_MS = 4_000L
+
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -590,6 +592,44 @@ class PlayerViewModel @Inject constructor(
                 return true
             }
 
+            override fun navigate(action: String): Boolean {
+                val state = controller.uiState.value
+                if (state.playbackEnded || state.error != null) return false
+                if (state.showPauseOverlay) {
+                    return if (action == "select") {
+                        controller.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = false), showPlaybackControls = false)
+                        true
+                    } else false
+                }
+                val panelOpen = state.showEpisodesPanel || state.showSourcesPanel || state.showPartyPanel ||
+                    state.showChaptersPanel || state.showAudioOverlay || state.showSubtitleOverlay ||
+                    state.showSubtitleStylePanel || state.showSubtitleDelayOverlay ||
+                    state.showSubtitleTimingDialog || state.showSpeedDialog || state.showDiscTitlesDialog ||
+                    state.showMoreDialog || state.showStreamInfoOverlay
+                if (panelOpen) return false
+                return when (action) {
+                    "left", "right" -> {
+                        if (controller.playbackTimeline.value.isLive) return false
+                        val delta = if (action == "left") -PlayerScrubRates.STEP_SHORT_MS else PlayerScrubRates.STEP_SHORT_MS
+                        controller.onEvent(PlayerEvent.OnSeekBy(delta), showPlaybackControls = false)
+                        true
+                    }
+                    "select" -> {
+                        if (!state.showControls) {
+                            controller.onEvent(PlayerEvent.OnPlayPause, showPlaybackControls = false)
+                            true
+                        } else false
+                    }
+                    "up", "down" -> {
+                        if (!state.showControls) {
+                            controller.onEvent(PlayerEvent.OnToggleControls, showPlaybackControls = false)
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            }
+
             override fun stop(): Boolean {
                 stopAndRelease()
                 ConnectPlaybackBridge.requestClose()
@@ -690,6 +730,7 @@ class PlayerViewModel @Inject constructor(
     private suspend fun monitorConnectPlayback(sessionId: String, itemId: String) {
         var pendingSeekTarget: Long? = null
         var pendingSeekAtMs = 0L
+        var errorSinceMs: Long? = null
         while (true) {
             delay(200)
             if (connectEnded) return
@@ -720,21 +761,29 @@ class PlayerViewModel @Inject constructor(
                 connectCoordinator.endPlayback(sessionId, itemId, "ended", pos, duration, "ended")
                 return
             }
-            if (!state.error.isNullOrBlank() && !connectEnded) {
-                connectEnded = true
-                clearConnectNextLocal()
-                if (connectFirstFrame) {
-                    connectCoordinator.report(
-                        ConnectPlaybackEvent(
-                            sessionId = sessionId, itemId = itemId, state = "ended", event = "error",
-                            positionMs = pos, durationMs = duration, seekable = seekable,
-                            trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = tracks,
-                            profileId = connectProfileId
+            val errorText = state.error
+            if (!errorText.isNullOrBlank() && !connectEnded) {
+                // Player recovery and stream fallback can set a transient error while the TV is
+                // reconnecting. End the Connect session only when the error does not clear.
+                val since = errorSinceMs ?: now.also { errorSinceMs = it }
+                if (now - since >= CONNECT_ERROR_GRACE_MS) {
+                    connectEnded = true
+                    clearConnectNextLocal()
+                    if (connectFirstFrame) {
+                        connectCoordinator.report(
+                            ConnectPlaybackEvent(
+                                sessionId = sessionId, itemId = itemId, state = "ended", event = "error",
+                                positionMs = pos, durationMs = duration, seekable = seekable,
+                                trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = tracks,
+                                profileId = connectProfileId
+                            )
                         )
-                    )
+                    }
+                    connectCoordinator.endPlayback(sessionId, itemId, "error", pos, duration, "ended")
+                    return
                 }
-                connectCoordinator.endPlayback(sessionId, itemId, "error", pos, duration, "ended")
-                return
+            } else if (errorText.isNullOrBlank()) {
+                errorSinceMs = null
             }
 
             if (!connectFirstFrame) {

@@ -149,6 +149,7 @@ fun NuvioNavHost(
                 true
             } else false
         }
+        ConnectPlaybackBridge.navigationAllowed = { !connectPromptActive && !connectGateShowing }
         ConnectPlaybackBridge.navigationHandler = { action ->
             // A phone remote must never move focus inside a consent prompt; only the physical
             // TV remote can approve or decline it.
@@ -174,8 +175,15 @@ fun NuvioNavHost(
                         else -> android.view.KeyEvent.KEYCODE_DPAD_CENTER
                     }
                     connectActivity?.let { activity ->
-                        activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode)) &&
-                            activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode))
+                        fun dispatch(event: android.view.KeyEvent): Boolean = runCatching {
+                            (activity as? com.nuvio.tv.MainActivity)?.dispatchConnectKeyEvent(event)
+                                ?: activity.dispatchKeyEvent(event)
+                        }.getOrDefault(false)
+                        // Always send the release too; a directional DOWN may move focus and
+                        // report false while the matching UP is still required.
+                        val down = dispatch(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode))
+                        val up = dispatch(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode))
+                        down || up
                     } ?: false
                 }
                 else -> false
@@ -185,6 +193,7 @@ fun NuvioNavHost(
             ConnectPlaybackBridge.openHandler = null
             ConnectPlaybackBridge.closeHandler = null
             ConnectPlaybackBridge.navigationHandler = null
+            ConnectPlaybackBridge.navigationAllowed = null
         }
     }
     PlaybackAvailabilityProvider {
