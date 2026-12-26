@@ -200,6 +200,8 @@ class PlayerViewModel @Inject constructor(
     private var connectNextCountdownEndMs = 0L
     private var connectNextLastCountdown = -1
     private var connectAdvanceInFlight = false
+    private var connectNextAdvanceAttempted = false
+    private var connectNextAdvanceSucceeded = false
     private var connectProfileId: Int? = null
     private var connectProfileCommitRequested = false
 
@@ -640,6 +642,8 @@ class PlayerViewModel @Inject constructor(
         connectNextRef = nextMeta?.ref?.takeIf { it.isNotBlank() }
         connectNextContentJson = nextMeta?.contentJson?.takeIf { it.isNotBlank() }
         connectNextTitle = nextMeta?.previewTitle?.takeIf { it.isNotBlank() }
+        connectNextAdvanceAttempted = false
+        connectNextAdvanceSucceeded = false
         val activeConnectSession = connectCoordinator.state.value.activeSession
             ?.takeIf { it.sessionId == connectSession && it.itemId == connectItem }
         val connectIsGuest = controller.connectGuestPlayback || activeConnectSession?.isGuest == true
@@ -708,13 +712,17 @@ class PlayerViewModel @Inject constructor(
         if (connectAdvanceInFlight) return
         if (connectNextRef.isNullOrBlank() || connectNextContentJson.isNullOrBlank()) return
         connectAdvanceInFlight = true
+        connectNextAdvanceAttempted = true
+        connectNextAdvanceSucceeded = false
         connectNextOffered = false
         connectNextCountdownEndMs = 0L
         ConnectPlaybackBridge.clearUpNext()
         viewModelScope.launch {
             val advanced = connectCoordinator.advanceToNext(localConsent = true)
             connectAdvanceInFlight = false
-            if (!advanced) {
+            if (advanced) {
+                connectNextAdvanceSucceeded = true
+            } else {
                 connectNextOffered = false
                 connectNextDismissed = false
             }
@@ -746,6 +754,17 @@ class PlayerViewModel @Inject constructor(
             val signature = connectTrackSignature(tracks, state)
 
             if (state.playbackEnded && !connectEnded) {
+                if (connectNextAdvanceSucceeded) return
+                if (connectAdvanceInFlight) continue
+                if (!connectNextAdvanceAttempted &&
+                    !connectNextRequiresConsent &&
+                    !connectNextDismissed &&
+                    !connectNextRef.isNullOrBlank() &&
+                    !connectNextContentJson.isNullOrBlank()
+                ) {
+                    advanceConnectNext()
+                    continue
+                }
                 connectEnded = true
                 clearConnectNextLocal()
                 if (connectFirstFrame) {
@@ -843,11 +862,13 @@ class PlayerViewModel @Inject constructor(
                 } else if (connectNextOffered && ConnectPlaybackBridge.upNext.value != null) {
                     val remaining = connectNextCountdownEndMs - now
                     if (remaining <= 0L) {
-                        connectNextOffered = false
-                        connectNextDismissed = true
                         connectNextCountdownEndMs = 0L
                         ConnectPlaybackBridge.clearUpNext()
-                        reportConnectNextEvent("nextDismissed")
+                        if (connectNextRequiresConsent) {
+                            connectNextOffered = false
+                            connectNextDismissed = true
+                            reportConnectNextEvent("nextDismissed")
+                        }
                     } else {
                         val sec = ((remaining + 999L) / 1000L).toInt().coerceAtLeast(1)
                         if (sec != connectNextLastCountdown) {

@@ -1,13 +1,9 @@
 package com.nuvio.tv.core.auth
 
-internal fun isInvalidRemoteSessionResponse(
-    statusCode: Int?,
-    message: String
-): Boolean {
-    if (statusCode == 401) return true
-    val normalizedMessage = message.lowercase()
-    return INVALID_REMOTE_SESSION_MARKERS.any(normalizedMessage::contains)
-}
+private val EXPIRED_TOKEN_MARKERS = listOf(
+    "jwt expired",
+    "token is expired"
+)
 
 private val INVALID_REMOTE_SESSION_MARKERS = listOf(
     "session not found",
@@ -15,15 +11,27 @@ private val INVALID_REMOTE_SESSION_MARKERS = listOf(
     "invalid session",
     "invalid token",
     "invalid jwt",
-    "jwt expired",
     "user not found",
     "user does not exist"
 )
 
+internal fun isInvalidRemoteSessionResponse(
+    statusCode: Int?,
+    message: String
+): Boolean {
+    val normalizedMessage = message.lowercase()
+    // GoTrue reports an expired access token as "invalid JWT: ... token is expired".
+    // That needs a refresh, not a sign-out.
+    if (EXPIRED_TOKEN_MARKERS.any(normalizedMessage::contains)) return false
+    if (statusCode == 401) return true
+    return INVALID_REMOTE_SESSION_MARKERS.any(normalizedMessage::contains)
+}
+
 internal fun Throwable.isJwtExpiredAuthError(): Boolean {
     var current: Throwable? = this
     while (current != null) {
-        if (current.message?.contains("jwt expired", ignoreCase = true) == true) return true
+        val message = current.message?.lowercase()
+        if (message != null && EXPIRED_TOKEN_MARKERS.any(message::contains)) return true
         current = current.cause
     }
     return false
