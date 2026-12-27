@@ -87,7 +87,12 @@ jobs:
           cp local.properties local.dev.properties
           chmod +x gradlew
           variant=${{ matrix.variant }}
-          ./gradlew ":app:test${variant}DebugUnitTest" --tests '*ConnectPlaybackRulesTest' --tests '*SettingsCatalogTest' \
+          test_variant="$variant"
+          # Two unrelated legacy unit tests compile only against the Full flavor's
+          # plugin and VPN classes. The Connect/settings suite is flavor independent;
+          # run it against Full once, then build the Playstore flavor separately.
+          if [[ "$variant" == Playstore ]]; then test_variant=Full; fi
+          ./gradlew ":app:test${test_variant}DebugUnitTest" --tests '*ConnectPlaybackRulesTest' --tests '*SettingsCatalogTest' \
             -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-parallel --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
           tasks=(":app:assemble${variant}Release")
