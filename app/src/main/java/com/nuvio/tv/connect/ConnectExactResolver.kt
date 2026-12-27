@@ -235,6 +235,7 @@ class ConnectExactResolver @Inject constructor(
     }
 
     suspend fun resolveLive(request: ConnectPlaybackRequest): ConnectResolvedSource? {
+        if (!request.content.kind.equals("live", ignoreCase = true)) return null
         val stationId = request.content.stationId?.trim().orEmpty()
         if (stationId.isEmpty()) return null
         // The phone sends a wire-safe mapping of its channel key, so match raw, base or safe id.

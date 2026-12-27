@@ -68,6 +68,13 @@ class ConnectPlaybackRulesTest {
         nextRef = null
     )
 
+    @Test
+    fun `catchup never falls back to a live station or addon stream`() = runBlocking {
+        val repository = FakeStreamRepository(cachedStream())
+        assertNull(ConnectExactLookup(repository).resolve(localRequest(kind = "catchup")))
+        assertEquals(0, repository.fullSearches)
+    }
+
     private fun cachedStream(url: String? = "https://media.example.test/live/master.m3u8"): List<AddonStreams> {
         val headers = ProxyHeaders(
             request = mapOf("Authorization" to "Bearer host-secret", "User-Agent" to "RoosterTV"),
