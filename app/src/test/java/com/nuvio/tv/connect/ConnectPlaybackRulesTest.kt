@@ -174,7 +174,7 @@ class ConnectPlaybackRulesTest {
         assertFalse(ConnectNextRules.shouldOfferNext(true, true, false, 30_000L, 25_000L, false, false))
 
         assertTrue(ConnectNextRules.requiresLocalConsent("host", true))
-        assertTrue(ConnectNextRules.requiresLocalConsent("phone", true))
+        assertFalse(ConnectNextRules.requiresLocalConsent("phone", true))
         assertTrue(ConnectNextRules.requiresLocalConsent("host", false))
         assertFalse(ConnectNextRules.requiresLocalConsent("phone", false))
         assertFalse(ConnectNextRules.requiresLocalConsent("tv", false))

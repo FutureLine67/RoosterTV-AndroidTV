@@ -47,9 +47,9 @@ object ConnectNextRules {
         return remaining in 0..OFFER_BEFORE_END_MS
     }
 
-    /** Guest and host-source sessions always need a fresh local approval before advancing. */
+    /** Guest use of TV sources needs fresh local approval for each successor. */
     fun requiresLocalConsent(sourceMode: String, isGuest: Boolean): Boolean =
-        isGuest || sourceMode.equals("host", ignoreCase = true)
+        sourceMode.equals("host", ignoreCase = true) || (isGuest && !sourceMode.equals("phone", ignoreCase = true))
 
     /**
      * A guest inside its playback route may see the Connect player. Every other route, and every

@@ -1,0 +1,61 @@
+name: Connect unsigned preview
+
+on:
+  push:
+    branches:
+      - "release/connect-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-preview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    uses: ./.github/workflows/release-packages.yml
+    with:
+      edition: Both
+      version_name: "0.1.0-alpha.14"
+      version_code: "108614"
+  publish-unsigned-preview:
+    needs: packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*-unsigned
+          path: unsigned-packages
+      - name: Publish explicitly unsigned prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release-assets
+          for edition in Full Playstore; do
+            artifact="unsigned-packages/app-${edition}-unsigned"
+            test -d "$artifact"
+            count=0
+            while IFS= read -r -d '' file; do
+              count=$((count + 1))
+              extension="${file##*.}"
+              cp "$file" "release-assets/RoosterTV-AndroidTV-${edition}-0.1.0-alpha.14-unsigned-${count}.${extension}"
+            done < <(find "$artifact" -type f \( -name '*.apk' -o -name '*.aab' \) -print0)
+            test "$count" -gt 0
+          done
+          tag="v0.1.0-alpha.14-unsigned-connect-${RUN_NUMBER}"
+          cat > release-notes.md <<'NOTES'
+          Unsigned RoosterTV Connect preview packages for review and later signing.
+
+          These files are not signed installable upgrades. APKs require appropriate signing before installation; AABs require signing and distribution processing. They are not production or store releases. Full and Playstore editions are included. Relevant automated unit tests and package builds passed; real-device playback and pairing validation remains pending.
+          NOTES
+          gh release create "$tag" release-assets/* --repo "$GH_REPO" --target "$COMMIT_SHA" \
+            --title "RoosterTV AndroidTV 0.1.0-alpha.14 - UNSIGNED Connect preview" \
+            --notes-file release-notes.md --prerelease --latest=false

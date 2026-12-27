@@ -11,25 +11,27 @@ internal enum class SettingsRailGroup {
 
 internal enum class SettingsCategory(val group: SettingsRailGroup) {
     SEARCH(SettingsRailGroup.YOU),
+    PROFILES(SettingsRailGroup.YOU),
     ACCOUNT(SettingsRailGroup.YOU),
     // Profiles & Sync: Nuvio's profiles, sync to other devices and backups on one page.
     SHARING(SettingsRailGroup.YOU),
-    PROFILES(SettingsRailGroup.YOU),
     WATCH_PARTY(SettingsRailGroup.YOU),
+    CONTENT_DISCOVERY(SettingsRailGroup.YOU),
+    CONNECT(SettingsRailGroup.YOU),
     APPEARANCE(SettingsRailGroup.LOOK),
     LAYOUT(SettingsRailGroup.LOOK),
-    SIDE_MENU(SettingsRailGroup.LOOK), // Live TV fork
-    CONTENT_DISCOVERY(SettingsRailGroup.WATCH),
     PLAYBACK(SettingsRailGroup.WATCH),
-    REMOTE_BUTTONS(SettingsRailGroup.WATCH), // Live TV fork
     SPORTS(SettingsRailGroup.EXTRAS), // Live TV fork
     CALENDAR(SettingsRailGroup.EXTRAS), // Live TV fork
-    VPN(SettingsRailGroup.EXTRAS),
     INTEGRATION(SettingsRailGroup.SERVICES),
     TRACKING(SettingsRailGroup.SERVICES),
-    ADVANCED(SettingsRailGroup.SYSTEM),
     ABOUT(SettingsRailGroup.SYSTEM),
     DEBUG(SettingsRailGroup.SYSTEM),
+    REMOTE_BUTTONS(SettingsRailGroup.SYSTEM),
+    SIDE_MENU(SettingsRailGroup.SYSTEM),
+    ADVANCED(SettingsRailGroup.SYSTEM),
+    BACKUPS(SettingsRailGroup.SYSTEM),
+    VPN(SettingsRailGroup.SYSTEM),
     EXPERIENCE(SettingsRailGroup.SYSTEM)
 }
 
@@ -40,10 +42,11 @@ internal fun visibleSettingsCategories(
     isWatchPartyAvailable: Boolean = false
 ): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
     when (category) {
-        SettingsCategory.VPN -> com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled
+        SettingsCategory.BACKUPS -> !isEssentialMode
+        SettingsCategory.VPN -> !isEssentialMode && com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled
         SettingsCategory.ACCOUNT -> isPrimaryProfile
         // Manage Profiles lives on Profiles & Sync now.
-        SettingsCategory.PROFILES -> false
+        SettingsCategory.PROFILES -> true
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
         SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
         SettingsCategory.EXPERIENCE -> false

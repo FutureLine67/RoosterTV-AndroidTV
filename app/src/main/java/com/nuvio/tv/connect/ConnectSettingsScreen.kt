@@ -197,14 +197,19 @@ fun ConnectSettingsScreen(
 @Composable
 internal fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel) {
     val challenge = state.challenge
+    // Show a fresh 8-digit code as soon as this screen opens, so a phone or remote that tries
+    // to connect for the first time can read the code on the TV.
+    LaunchedEffect(challenge?.challengeId) {
+        if (challenge == null) viewModel.requestPairingCode()
+    }
     if (challenge == null) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Pair a guest", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+            Text("Connect a phone or remote", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
             Text(
-                "A guest enters this code on their phone. Their own account stays on the phone.",
+                "Show the 8-digit code on this TV. Enter it on the phone or remote the first time it connects.",
                 color = NuvioTheme.colors.TextSecondary
             )
-            ConnectButton(label = "Pair a guest", onClick = viewModel::requestPairingCode)
+            ConnectButton(label = "Show pairing code", onClick = viewModel::requestPairingCode)
         }
         return
     }

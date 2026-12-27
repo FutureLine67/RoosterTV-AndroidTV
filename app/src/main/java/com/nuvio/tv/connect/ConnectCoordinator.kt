@@ -45,7 +45,8 @@ class ConnectCoordinator @Inject constructor(
     private val authManager: AuthManager,
     okHttpClient: OkHttpClient,
     private val playbackSink: ConnectPlaybackSinkImpl,
-    private val liveRecents: ConnectLiveRecents
+    private val liveRecents: ConnectLiveRecents,
+    private val exactLookup: ConnectExactLookup
 ) : ConnectPlaybackReporter {
     private val store = ConnectIdentityStore(context)
     private val api = ConnectApi(
@@ -182,6 +183,7 @@ class ConnectCoordinator @Inject constructor(
                         }
                     }
                 }
+                _state.value.activeSession?.let { active -> resyncActiveSession(registration, active.sessionId, active.itemId) }
                 if (inbox.commands.isNotEmpty()) {
                     handleCommands(registration, inbox)
                 }
@@ -834,10 +836,34 @@ class ConnectCoordinator @Inject constructor(
      * Advance one Connect episode to the prepared next item after a local TV request.
      * Guest and host-source sessions require a fresh local consent press by the caller.
      */
+    private suspend fun confirmAutomaticAdvance(registration: ConnectReceiverRegistration, session: ConnectActiveSession, nextRef: String): String? {
+        try {
+            var ended = false
+            for (attempt in 0 until 12) {
+                val current = api.get("state/${registration.receiverId}", registration.receiverToken).result.optJSONObject("snapshot")?.optJSONObject("current") ?: return null
+                if (current.optString("sessionId") != session.sessionId || current.optString("itemId") != session.itemId || current.optBoolean("autoplaySuspended", true)) return null
+                if (current.optBoolean("naturalEnded", false)) { ended = true; break }
+                kotlinx.coroutines.delay(250L)
+            }
+            if (!ended) return null
+            val body = JSONObject().put("v", ConnectPolicy.PROTOCOL_VERSION).put("receiverId", registration.receiverId).put("generation", registration.generation).put("sessionId", session.sessionId).put("itemId", session.itemId).put("nextRef", nextRef)
+            val intent = api.post("sessions/advance-intent", registration.receiverToken, body).result
+            val id = intent.optString("intentId").takeIf { it.isNotBlank() } ?: return null
+            val deadline = intent.optLong("expiresAtMs", 0L)
+            while (System.currentTimeMillis() < deadline) {
+                val current = api.get("state/${registration.receiverId}", registration.receiverToken).result.optJSONObject("snapshot")?.optJSONObject("current") ?: return null
+                if (current.optString("itemId") != session.itemId || current.optBoolean("autoplaySuspended", true)) return null
+                val confirmed = current.optJSONObject("advanceIntent")
+                if (confirmed?.optString("intentId") == id && confirmed.optBoolean("confirmed", false)) return id
+                kotlinx.coroutines.delay(200L)
+            }
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+        return null
+    }
+
     suspend fun advanceToNext(localConsent: Boolean): Boolean = advanceMutex.withLock {
         val registration = store.loadRegistration() ?: return@withLock false
         val session = _state.value.activeSession ?: return@withLock false
-        if (session.mode == "local") return@withLock false
         val nextRef = session.nextRef ?: return@withLock false
         val nextContentJson = session.nextContentJson ?: return@withLock false
         if (ConnectNextRules.requiresLocalConsent(session.sourceMode, session.isGuest) && !localConsent) {
@@ -846,6 +872,12 @@ class ConnectCoordinator @Inject constructor(
         }
         val successor = runCatching { JSONObject(nextContentJson) }.getOrNull() ?: return@withLock false
         if (successor.optString("kind").isBlank()) return@withLock false
+        if (session.mode == "local") {
+            val probe = ConnectPlaybackRequest(session.sessionId, session.itemId, "local", session.sourceMode, parseContent(successor), null, null, 0L, null, null, session.isGuest, null, profileId = session.profileId)
+            val ready = try { exactLookup.resolve(probe) != null } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+            if (!ready) { _state.update { it.copy(lastError = "No compatible exact next item is available from this TV source.") }; return@withLock false }
+        }
+        val automaticIntent = if (!localConsent) confirmAutomaticAdvance(registration, session, nextRef) ?: return@withLock false else null
         // The service expects successor = { content, preview? }; never add fields to the content.
         val successorBody = JSONObject().put("content", successor)
         session.nextPreviewTitle?.takeIf { it.isNotBlank() }?.let { title ->
@@ -861,6 +893,7 @@ class ConnectCoordinator @Inject constructor(
             .put("nextRef", nextRef)
             .put("successor", successorBody)
             .put("localConsent", localConsent)
+        if (automaticIntent != null) body.put("intentId", automaticIntent)
         val result = try {
             api.post("sessions/advance", registration.receiverToken, body).result
         } catch (error: ConnectApiException) {
@@ -1156,7 +1189,11 @@ class ConnectCoordinator @Inject constructor(
                 activeSession = active.copy(
                     state = live.optString("state").takeIf { it.isNotBlank() } ?: active.state,
                     positionMs = live.optLong("positionMs", active.positionMs),
-                    watchConfirmed = active.watchConfirmed || live.optBoolean("watchConfirmed", false)
+                    watchConfirmed = active.watchConfirmed || live.optBoolean("watchConfirmed", false),
+                    autoplaySuspended = active.autoplaySuspended || live.optBoolean("autoplaySuspended", false),
+                    nextRef = live.optJSONObject("next")?.optString("ref")?.takeIf { it.isNotBlank() } ?: active.nextRef,
+                    nextContentJson = live.optJSONObject("next")?.optJSONObject("content")?.toString() ?: active.nextContentJson,
+                    nextPreviewTitle = live.optJSONObject("next")?.optJSONObject("preview")?.optString("title") ?: active.nextPreviewTitle
                 )
             )
         }

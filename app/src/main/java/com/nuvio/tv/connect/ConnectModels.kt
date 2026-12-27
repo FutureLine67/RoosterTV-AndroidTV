@@ -101,6 +101,7 @@ data class ConnectActiveSession(
     val isGuest: Boolean,
     val watchConfirmed: Boolean,
     val profileId: Int? = null,
+    val autoplaySuspended: Boolean = false,
     val nextRef: String? = null,
     val nextContentJson: String? = null,
     val nextPreviewTitle: String? = null,

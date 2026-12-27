@@ -708,7 +708,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** D-pad Play next from the Connect Up Next card. */
-    fun advanceConnectNext() {
+    fun advanceConnectNext() = advanceConnectNext(automatic = false)
+
+    private fun advanceConnectNext(automatic: Boolean) {
         if (connectAdvanceInFlight) return
         if (connectNextRef.isNullOrBlank() || connectNextContentJson.isNullOrBlank()) return
         connectAdvanceInFlight = true
@@ -718,7 +720,7 @@ class PlayerViewModel @Inject constructor(
         connectNextCountdownEndMs = 0L
         ConnectPlaybackBridge.clearUpNext()
         viewModelScope.launch {
-            val advanced = connectCoordinator.advanceToNext(localConsent = true)
+            val advanced = connectCoordinator.advanceToNext(localConsent = !automatic)
             connectAdvanceInFlight = false
             if (advanced) {
                 connectNextAdvanceSucceeded = true
@@ -736,6 +738,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun monitorConnectPlayback(sessionId: String, itemId: String) {
+        var naturalEndReported = false
         var pendingSeekTarget: Long? = null
         var pendingSeekAtMs = 0L
         var errorSinceMs: Long? = null
@@ -753,6 +756,10 @@ class PlayerViewModel @Inject constructor(
             val tracks = connectTracks(state)
             val signature = connectTrackSignature(tracks, state)
 
+            connectCoordinator.state.value.activeSession?.takeIf { it.sessionId == sessionId && it.itemId == itemId }?.let { session ->
+                if (session.autoplaySuspended) dismissConnectNext()
+                if (!session.nextRef.isNullOrBlank()) { connectNextRef = session.nextRef; connectNextContentJson = session.nextContentJson; connectNextTitle = session.nextPreviewTitle }
+            }
             if (state.playbackEnded && !connectEnded) {
                 if (connectNextAdvanceSucceeded) return
                 if (connectAdvanceInFlight) continue
@@ -762,12 +769,21 @@ class PlayerViewModel @Inject constructor(
                     !connectNextRef.isNullOrBlank() &&
                     !connectNextContentJson.isNullOrBlank()
                 ) {
-                    advanceConnectNext()
+                    if (connectNextCountdownEndMs == 0L) connectNextCountdownEndMs = now + ConnectNextRules.COUNTDOWN_MS
+                    if (now < connectNextCountdownEndMs) {
+                        ConnectPlaybackBridge.showUpNext(ConnectNextOffer(sessionId, itemId, connectNextTitle ?: "Next episode", ((connectNextCountdownEndMs - now + 999L) / 1000L).toInt(), false))
+                        continue
+                    }
+                    if (!naturalEndReported && connectFirstFrame) {
+                    connectCoordinator.report(ConnectPlaybackEvent(sessionId = sessionId, itemId = itemId, state = "ended", event = "ended", positionMs = pos, durationMs = duration, seekable = seekable, profileId = connectProfileId))
+                        naturalEndReported = true
+                    }
+                    advanceConnectNext(automatic = true)
                     continue
                 }
                 connectEnded = true
                 clearConnectNextLocal()
-                if (connectFirstFrame) {
+                if (connectFirstFrame && !naturalEndReported) {
                     connectCoordinator.report(
                         ConnectPlaybackEvent(
                             sessionId = sessionId, itemId = itemId, state = "ended", event = "ended",
@@ -847,37 +863,18 @@ class PlayerViewModel @Inject constructor(
                 ) {
                     connectNextOffered = true
                     connectNextDismissed = false
-                    connectNextCountdownEndMs = now + ConnectNextRules.COUNTDOWN_MS
+                    connectNextCountdownEndMs = 0L
                     connectNextLastCountdown = -1
                     ConnectPlaybackBridge.showUpNext(
                         ConnectNextOffer(
                             sessionId = sessionId,
                             itemId = itemId,
                             title = connectNextTitle?.takeIf { it.isNotBlank() } ?: "Next episode",
-                            countdownSec = (ConnectNextRules.COUNTDOWN_MS / 1000L).toInt(),
+                            countdownSec = 0,
                             requiresLocalConsent = connectNextRequiresConsent
                         )
                     )
                     reportConnectNextEvent("nextOffered")
-                } else if (connectNextOffered && ConnectPlaybackBridge.upNext.value != null) {
-                    val remaining = connectNextCountdownEndMs - now
-                    if (remaining <= 0L) {
-                        connectNextCountdownEndMs = 0L
-                        ConnectPlaybackBridge.clearUpNext()
-                        if (connectNextRequiresConsent) {
-                            connectNextOffered = false
-                            connectNextDismissed = true
-                            reportConnectNextEvent("nextDismissed")
-                        }
-                    } else {
-                        val sec = ((remaining + 999L) / 1000L).toInt().coerceAtLeast(1)
-                        if (sec != connectNextLastCountdown) {
-                            connectNextLastCountdown = sec
-                            ConnectPlaybackBridge.upNext.value?.let { offer ->
-                                ConnectPlaybackBridge.showUpNext(offer.copy(countdownSec = sec))
-                            }
-                        }
-                    }
                 }
             }
 

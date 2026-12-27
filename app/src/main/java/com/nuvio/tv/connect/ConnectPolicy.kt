@@ -90,7 +90,6 @@ object ConnectPolicy {
 
     fun canApplyCommand(action: String, isGuest: Boolean, capabilities: ConnectCapabilities): Boolean {
         if (action !in SUPPORTED_ACTIONS) return false
-        if (isGuest && action in NAVIGATION_ACTIONS) return false
         if (action in NAVIGATION_ACTIONS) {
             return capabilities.navigation.isEmpty() || action in capabilities.navigation
         }
