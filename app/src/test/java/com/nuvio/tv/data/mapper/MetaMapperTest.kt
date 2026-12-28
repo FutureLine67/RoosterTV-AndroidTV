@@ -10,6 +10,14 @@ class MetaMapperTest {
     private val adapter = Moshi.Builder().build().adapter(MetaResponseDto::class.java)
 
     @Test
+    fun `Cinemeta TMDB IDs survive as numbers or strings`() {
+        for (id in listOf("103540", "\"103540\"")) {
+            val result = parse("""{"meta":{"id":"tt123","type":"series","name":"Series","moviedb_id":$id}}""")
+            assertEquals(103540, result.tmdbId)
+        }
+    }
+
+    @Test
     fun `localized addon certification takes priority`() {
         val result = parse(
             """

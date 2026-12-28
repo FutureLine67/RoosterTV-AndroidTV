@@ -143,7 +143,7 @@ class StreamRepositoryPluginIsolationTest {
         every { entry.tmdbService() } returns harness.tmdbService
         coEvery { harness.tmdbService.imdbToTmdb("tt1341338", "movie") } returns 123
         coEvery { provider.contentReady() } returns true
-        coEvery { provider.sourcesFor(any(), any(), any(), any(), any(), any()) } returns listOf(
+        coEvery { provider.sourcesFor("movie", "123", any(), any(), any(), any(), any()) } returns listOf(
             com.nuvio.tv.livetv.ondemand.OnDemandRepository.OnDemandSource(
                 "IPTV copy", "https://provider.example/movie.mp4", emptyMap(), title = "Example"))
         io.mockk.mockkStatic(dagger.hilt.android.EntryPointAccessors::class)
@@ -152,7 +152,7 @@ class StreamRepositoryPluginIsolationTest {
                 com.nuvio.tv.livetv.ondemand.OnDemandEntryPoint::class.java) } returns entry
             suspend fun search() = com.nuvio.tv.livetv.ondemand.OnDemandStreams.withOnDemand(
                 context, harness.repository.getStreamsFromAllAddons("movie", "tt1341338"),
-                "movie", "tt1341338", null, null, "Example", null).toList()
+                "movie", "tt1341338", null, null, "Example", null, catalogTmdbId = 123).toList()
             val first = search().last() as NetworkResult.Success
             assertEquals(listOf(com.nuvio.tv.livetv.ondemand.OnDemandStreams.GROUP_NAME), first.data.map { it.addonName })
             generation.value++
@@ -163,6 +163,7 @@ class StreamRepositoryPluginIsolationTest {
             assertEquals(setOf("Fast Addon", com.nuvio.tv.livetv.ondemand.OnDemandStreams.GROUP_NAME),
                 recovered.data.map { it.addonName }.toSet())
             coVerify(exactly = 2) { harness.api.getStreams(any()) }
+            coVerify(exactly = 0) { harness.tmdbService.imdbToTmdb("tt1341338", "movie") }
         } finally { io.mockk.unmockkStatic(dagger.hilt.android.EntryPointAccessors::class) }
     }
 

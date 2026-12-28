@@ -47,7 +47,8 @@ data class Meta(
     val hasLogo: Boolean? = null,
     val hasLinks: Boolean? = null,
     val hasVideos: Boolean? = null,
-    val seasonPosters: Map<Int, String> = emptyMap()
+    val seasonPosters: Map<Int, String> = emptyMap(),
+    val tmdbId: Int? = null,
 ) {
     val apiType: String
         get() = type.toApiString(rawType)

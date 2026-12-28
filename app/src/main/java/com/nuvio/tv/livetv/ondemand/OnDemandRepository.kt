@@ -18,7 +18,6 @@ import com.nuvio.tv.livetv.data.ProviderImport
 import com.nuvio.tv.livetv.data.playlistLines
 import com.nuvio.tv.livetv.data.providerMetadata
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -179,6 +178,7 @@ class OnDemandRepository @Inject constructor(
     val status: StateFlow<OnDemandStatus> = _status.asStateFlow()
 
     private val infoCache = com.nuvio.tv.livetv.data.boundedCache<String, VodInfo>(300)
+    private val sourceLookup = RollingOnDemandQueue(6)
     /** The last import problem, shown in settings (cleared by a clean import). */
     @Volatile private var lastProblem: String? = null
 
@@ -1102,7 +1102,8 @@ class OnDemandRepository @Inject constructor(
         title: String,
         year: Int?,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        publish: suspend (List<OnDemandSource>) -> Unit = {},
     ): List<OnDemandSource> = withContext(Dispatchers.IO) {
         val kind = when (type.lowercase()) {
             "movie" -> VodKind.MOVIE
@@ -1152,25 +1153,19 @@ class OnDemandRepository @Inject constructor(
             val name = runCatching { db.categoryName(item.playlistId, item.kind, item.categoryId) }.getOrNull().orEmpty()
             !com.nuvio.tv.livetv.parental.ParentalControls.isLocked("vod:$uid", name, settings, user.lockedGroups)
         }
-        // Check every copy in bounded batches. A Stalker portal uses one session,
-        // so its copies must be checked in sequence within each batch.
         val ranked = allowed.sortedByDescending { qualityRank(qualityOf(it.name).orEmpty()) }
         val playlists = ranked.map { it.playlistId }.distinct().associateWith { playlist(it) }
-        val out = mutableListOf<OnDemandSource>()
-        for (batch in ranked.chunked(6)) {
-            out += kotlinx.coroutines.coroutineScope {
-                batch.groupBy { it.playlistId }.map { (plId, items) ->
-                    async {
-                        val pl = playlists[plId] ?: return@async emptyList<OnDemandSource>()
-                        if (pl.isStalker) items.mapNotNull { sourceOf(it, pl, kind, season, episode) }
-                        else items.map { item -> async { sourceOf(item, pl, kind, season, episode) } }
-                            .awaitAll().filterNotNull()
-                    }
-                }.awaitAll().flatten()
-            }
+        val found = arrayOfNulls<OnDemandSource>(ranked.size)
+        sourceLookup.resolve(
+            ranked,
+            portalKey = { item -> item.playlistId.takeIf { playlists[it]?.isStalker == true } },
+            lookup = { item -> playlists[item.playlistId]?.let { sourceOf(item, it, kind, season, episode) } },
+        ).collect { (index, source) ->
+            found[index] = source
+            publish(found.filterNotNull().sortedByDescending { sourceRank(it) })
         }
-        // Highest quality first (4K, 1080p, 720p, SD); copies with no hint keep their order, last.
-        out.sortedByDescending { sourceRank(it) }
+        // Highest quality first (4K, 1080p, 720p, SD); ties retain their candidate order.
+        found.filterNotNull().sortedByDescending { sourceRank(it) }
     }
 
     /** One provider copy for the stream list, or null when it doesn't have that movie or episode. */

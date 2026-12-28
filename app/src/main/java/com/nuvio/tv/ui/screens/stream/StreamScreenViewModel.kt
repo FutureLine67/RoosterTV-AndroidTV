@@ -984,7 +984,8 @@ class StreamScreenViewModel @Inject constructor(
                     season = season,
                     episode = episode,
                     title = contentName ?: title,
-                    year = year
+                    year = year,
+                    catalogTmdbId = metaRepository.getCachedMeta(contentType, contentId ?: videoId.substringBefore(':'))?.tmdbId,
                 )
                 sources.collect { result ->
                     when (result) {

@@ -13,8 +13,11 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -116,19 +119,34 @@ object OnDemandStreams {
         season: Int?,
         episode: Int?,
         title: String,
-        year: String?
+        year: String?,
+        catalogTmdbId: Int? = null,
     ): Flow<NetworkResult<List<AddonStreams>>> {
         val entry = runCatching {
             EntryPointAccessors.fromApplication(context.applicationContext, OnDemandEntryPoint::class.java)
         }.getOrNull() ?: return source
         // Your provider's copies, and where they go in the list (their tab, left to right): set
         // in Live TV settings, last by default.
-        val onDemand = flow {
-            emit(emptyList<Stream>() to "LAST")
-            val position = runCatching { entry.liveTvPreferences().settings.first().onDemandStreamsPosition }.getOrDefault("LAST")
-            val found = runCatching { lookup(entry, type, videoId, season, episode, title, year) }.getOrDefault(emptyList())
-            if (found.isNotEmpty()) emit(found to position)
-        }
+        val onDemand = channelFlow {
+            send(emptyList<Stream>() to "LAST")
+            try {
+                val position = try {
+                    entry.liveTvPreferences().settings.first().onDemandStreamsPosition
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    "LAST"
+                }
+                val found = lookup(entry, type, videoId, season, episode, title, year, catalogTmdbId) { partial ->
+                    send(partial to position)
+                }
+                if (found.isNotEmpty()) send(found to position)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Other stream sources can still complete independently.
+            }
+        }.distinctUntilChanged()
         val label = SourceLookupReport.label(type, season, episode)
         return combineResults(source, onDemand) { reason ->
             SourceLookupReport.record(label, "On Demand only: $reason")
@@ -153,8 +171,7 @@ object OnDemandStreams {
             when {
                 extra.isEmpty() -> result
                 result is NetworkResult.Success -> NetworkResult.Success(place(result.data, AddonStreams(GROUP_NAME, null, extra), position))
-                result is NetworkResult.Error -> NetworkResult.Success(listOf(AddonStreams(GROUP_NAME, null, extra)))
-                else -> result
+                else -> NetworkResult.Success(listOf(AddonStreams(GROUP_NAME, null, extra)))
             }
         })
     }
@@ -166,7 +183,9 @@ object OnDemandStreams {
         season: Int?,
         episode: Int?,
         title: String,
-        year: String?
+        year: String?,
+        catalogTmdbId: Int?,
+        publish: suspend (List<Stream>) -> Unit,
     ): List<Stream> {
         val show = runCatching { entry.liveTvPreferences().settings.first().let { it.onDemandInStreams && it.onDemandEnabled } }.getOrDefault(true)
         if (!show) return emptyList()
@@ -177,12 +196,18 @@ object OnDemandStreams {
         val base = videoId.substringBefore(':')
         val tmdbId = when {
             base.startsWith("tmdb", ignoreCase = true) -> videoId.substringAfter("tmdb:").substringBefore(':').takeIf { it.all(Char::isDigit) }
+            catalogTmdbId != null -> catalogTmdbId.toString()
             base.startsWith("tt") -> runCatching {
                 entry.tmdbService().imdbToTmdb(base, if (type.equals("movie", true)) "movie" else "tv")?.toString()
             }.getOrNull()
             else -> null
         }
-        val sources = repo.sourcesFor(type, tmdbId, title, year?.take(4)?.toIntOrNull(), season, episode)
+        return repo.sourcesFor(type, tmdbId, title, year?.take(4)?.toIntOrNull(), season, episode) { partial ->
+            publish(toStreams(partial))
+        }.let(::toStreams)
+    }
+
+    private fun toStreams(sources: List<OnDemandRepository.OnDemandSource>): List<Stream> {
         synchronized(copies) {
             sources.filter { it.uid.isNotEmpty() }.forEach { s ->
                 copies[s.url] = PlaylistDownloadPick(s.uid, s.season, s.episode, s.episodeId)

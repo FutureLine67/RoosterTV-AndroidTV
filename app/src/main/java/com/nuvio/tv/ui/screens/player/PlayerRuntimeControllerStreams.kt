@@ -255,7 +255,8 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
             season = seasonArg,
             episode = episodeArg,
             title = navigationArgs.contentName ?: navigationArgs.title,
-            year = navigationArgs.year
+            year = navigationArgs.year,
+            catalogTmdbId = metaRepository.getCachedMeta(type, contentId ?: vid.substringBefore(':'))?.tmdbId
         ).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
@@ -1461,7 +1462,8 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
             season = video.season,
             episode = video.episode,
             title = navigationArgs.contentName ?: navigationArgs.title,
-            year = navigationArgs.year
+            year = navigationArgs.year,
+            catalogTmdbId = metaRepository.getCachedMeta(type, contentId ?: video.id.substringBefore(':'))?.tmdbId
         ).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
@@ -2346,7 +2348,8 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     season = nextVideo.season,
                     episode = nextVideo.episode,
                     title = navigationArgs.contentName ?: navigationArgs.title,
-                    year = navigationArgs.year
+                    year = navigationArgs.year,
+                    catalogTmdbId = metaRepository.getCachedMeta(type, contentId ?: nextVideo.id.substringBefore(':'))?.tmdbId
                 ).collect { result ->
                     when (result) {
                         is NetworkResult.Success -> {
