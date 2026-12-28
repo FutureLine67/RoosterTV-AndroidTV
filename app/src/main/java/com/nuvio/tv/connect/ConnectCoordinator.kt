@@ -79,6 +79,7 @@ class ConnectCoordinator @Inject constructor(
     private val heartbeatMutex = Mutex()
     private val localPlaybackMutex = Mutex()
     private var localPlaybackPublisherId: String? = null
+    @Volatile private var localPlaybackTarget: Pair<String, String>? = null
     @Volatile private var foregroundPushedAtElapsedMs = 0L
     @Volatile private var foregroundPushedValue: Boolean? = null
 
@@ -135,6 +136,9 @@ class ConnectCoordinator @Inject constructor(
                     .put("playback", playback ?: JSONObject.NULL)
             )
             localPlaybackPublisherId = if (playback == null) null else publisherId
+            localPlaybackTarget = playback?.let {
+                it.optString("sessionId") to it.optString("itemId")
+            }
         } catch (_: Exception) {
             // The player keeps running if status sharing is temporarily unavailable.
         }
@@ -708,11 +712,14 @@ class ConnectCoordinator @Inject constructor(
         }
         if (command.action !in ConnectPolicy.NAVIGATION_ACTIONS) {
             val session = current.activeSession
-            if (session == null) return failedReceipt(command, "STALE_STATE", "Nothing is playing on the TV.")
-            if (ConnectPolicy.isStaleItem(command.expectedSessionId, command.expectedItemId, session.sessionId, session.itemId)) {
+            val localTarget = if (session == null) localPlaybackTarget else null
+            if (session == null && localTarget == null) return failedReceipt(command, "STALE_STATE", "Nothing is playing on the TV.")
+            val sessionId = session?.sessionId ?: localTarget?.first
+            val itemId = session?.itemId ?: localTarget?.second
+            if (ConnectPolicy.isStaleItem(command.expectedSessionId, command.expectedItemId, sessionId, itemId)) {
                 return failedReceipt(command, "STALE_STATE", "The TV moved to another item.")
             }
-            if (!ConnectPolicy.canApplyCommand(command.action, session.isGuest, capabilities)) {
+            if (!ConnectPolicy.canApplyCommand(command.action, session?.isGuest == true, capabilities)) {
                 return failedReceipt(command, "NOT_ALLOWED", "This action is not allowed.")
             }
         }
@@ -1017,8 +1024,13 @@ class ConnectCoordinator @Inject constructor(
         args: JSONObject
     ): JSONObject {
         val session = _state.value.activeSession
-        if (session == null) return appliedReceipt(command, JSONObject().put("alreadyClosed", true))
+        if (session == null && localPlaybackTarget == null) return appliedReceipt(command, JSONObject().put("alreadyClosed", true))
         val sink = sinks.firstOrNull()
+        if (session == null) {
+            val status = if (sink != null) runSinkCall("local stop") { sink.applyCommand(command) } else null
+            return if (status == "applied") appliedReceipt(command)
+            else failedReceipt(command, "UNAVAILABLE", "The TV player could not stop playback.")
+        }
         val status = if (sink != null) runCatching { sink.applyCommand(command) }.getOrNull() else null
         if (status != "applied") {
             // The player can still be loading and have no controls yet. Close its screen so it
