@@ -245,7 +245,9 @@ class LiveTvSettingsViewModel @Inject constructor(
     fun unhideAllChannels() = viewModelScope.launch { prefs.clearHiddenChannels() }
     fun unhideGroup(id: String) = viewModelScope.launch { prefs.setGroupHidden(id, false) }
     fun unhideAllGroups() = viewModelScope.launch { prefs.clearHiddenGroups() }
-    fun clearFavorites() = viewModelScope.launch { prefs.clearFavorites() }
+    fun clearFavorites() = viewModelScope.launch {
+        if (!prefs.clearFavorites()) com.nuvio.tv.livetv.record.LiveTvNotice.show("Favorites cleared on this TV, but some changes could not be queued for account sync.")
+    }
     fun clearRecent() = viewModelScope.launch { prefs.clearRecent() }
     fun resetChannelEdits() = viewModelScope.launch { prefs.resetChannelEdits() }
     fun resetGroupEdits() = viewModelScope.launch { prefs.resetGroupEdits() }

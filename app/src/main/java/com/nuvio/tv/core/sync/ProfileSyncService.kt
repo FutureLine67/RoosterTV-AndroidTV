@@ -213,7 +213,8 @@ class ProfileSyncService @Inject constructor(
                         avatarId = entry.avatarId,
                         avatarUrl = RoosterEndpoints.profileImage(entry.avatarUrl),
                         profileBackgroundId = entry.profileBackgroundId,
-                        profileBackgroundUrl = RoosterEndpoints.profileImage(entry.profileBackgroundUrl)
+                        profileBackgroundUrl = RoosterEndpoints.profileImage(entry.profileBackgroundUrl),
+                        serverUuid = entry.id
                     )
                 }
 

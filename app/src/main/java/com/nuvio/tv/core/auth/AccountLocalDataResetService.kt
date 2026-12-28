@@ -43,6 +43,10 @@ class AccountLocalDataResetService @Inject constructor(
             .onFailure { Log.w(ACCOUNT_RESET_TAG, "Failed to clear profile lock states", it) }
         runCatching { credentialStores.forEach(ProfileScopedCredentialStore::clearAllProfiles) }
             .onFailure { Log.w(ACCOUNT_RESET_TAG, "Failed to clear profile credentials", it) }
+        runCatching {
+            check(context.getSharedPreferences("livetv_profile_favorites", Context.MODE_PRIVATE)
+                .edit().clear().commit()) { "Favorite queue cleanup was not committed" }
+        }.onFailure { Log.w(ACCOUNT_RESET_TAG, "Failed to clear pending Live TV favorites", it) }
         runCatching { clearAccountFiles() }
             .onFailure { Log.w(ACCOUNT_RESET_TAG, "Failed to clear account files", it) }
     }

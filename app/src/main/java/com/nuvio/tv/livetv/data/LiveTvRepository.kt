@@ -20,6 +20,7 @@ import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.model.PlaylistSource
 import com.nuvio.tv.livetv.model.PlaylistGroupOrder
 import com.nuvio.tv.livetv.model.PlaylistAccount
+import com.nuvio.tv.livetv.sync.ProfileFavoriteSync
 import com.nuvio.vpn.android.VpnHttpClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +58,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
@@ -76,7 +78,8 @@ class LiveTvRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: LiveTvPreferences,
     private val guideDb: EpgDatabase,
-    private val stalker: com.nuvio.tv.livetv.stalker.StalkerGateway
+    private val stalker: com.nuvio.tv.livetv.stalker.StalkerGateway,
+    private val favoriteSync: Provider<ProfileFavoriteSync>? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -163,6 +166,19 @@ class LiveTvRepository @Inject constructor(
     fun ensureLoaded(updateCheckDelayMs: Long = 0L) {
         if (initialized) return
         initialized = true
+        if (favoriteSync != null) scope.launch {
+            channels.first { it.isNotEmpty() }
+            while (true) {
+                try {
+                    favoriteSync.get().sync(channels.value)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Log.w(TAG, "Profile favorite sync unavailable: " + failure.javaClass.simpleName)
+                }
+                delay(30_000L)
+            }
+        }
         scope.launch {
             // The guides' channel lists used to be saved in a file of their own; they're in the
             // stored guide now.

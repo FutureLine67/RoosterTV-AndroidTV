@@ -27,7 +27,7 @@ object ConnectPolicy {
     val NAVIGATION_ACTIONS = setOf("up", "down", "left", "right", "select", "back", "appHome")
     val PLAYBACK_ACTIONS = setOf(
         "setPlaying", "seekTo", "goLive", "setAudioTrack", "setSubtitleTrack", "stop",
-        "showInfo", "dismissInfo", "cancelNext", "slow", "setQuality", "setRate"
+        "showInfo", "dismissInfo", "cancelNext", "setRate"
     )
     val SUPPORTED_ACTIONS = NAVIGATION_ACTIONS + PLAYBACK_ACTIONS
     val APPROVAL_PURPOSES = setOf("hostSource", "replacePlayback", "profileUnlock", "transferControl")
@@ -90,7 +90,6 @@ object ConnectPolicy {
 
     fun canApplyCommand(action: String, isGuest: Boolean, capabilities: ConnectCapabilities): Boolean {
         if (action !in SUPPORTED_ACTIONS) return false
-        if (isGuest && action in NAVIGATION_ACTIONS) return false
         if (action in NAVIGATION_ACTIONS) {
             return capabilities.navigation.isEmpty() || action in capabilities.navigation
         }

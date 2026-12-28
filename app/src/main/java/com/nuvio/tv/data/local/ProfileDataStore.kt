@@ -180,7 +180,8 @@ internal data class ProfileJson(
     val avatarId: String? = null,
     val avatarUrl: String? = null,
     val profileBackgroundId: String? = null,
-    val profileBackgroundUrl: String? = null
+    val profileBackgroundUrl: String? = null,
+    val serverUuid: String? = null
 ) {
     fun toDomain() = UserProfile(
         id = id,
@@ -191,7 +192,8 @@ internal data class ProfileJson(
         avatarId = avatarId,
         avatarUrl = RoosterEndpoints.profileImage(avatarUrl),
         profileBackgroundId = profileBackgroundId,
-        profileBackgroundUrl = RoosterEndpoints.profileImage(profileBackgroundUrl)
+        profileBackgroundUrl = RoosterEndpoints.profileImage(profileBackgroundUrl),
+        serverUuid = serverUuid
     )
 
     companion object {
@@ -204,7 +206,8 @@ internal data class ProfileJson(
             avatarId = profile.avatarId,
             avatarUrl = profile.avatarUrl,
             profileBackgroundId = profile.profileBackgroundId,
-            profileBackgroundUrl = profile.profileBackgroundUrl
+            profileBackgroundUrl = profile.profileBackgroundUrl,
+            serverUuid = profile.serverUuid
         )
     }
 }

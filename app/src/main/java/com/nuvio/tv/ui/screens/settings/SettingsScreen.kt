@@ -169,6 +169,8 @@ private sealed interface ExperienceModeLoadState {
 @Composable
 private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
     SettingsCategory.SEARCH -> SettingsSectionSpec(category, stringResource(R.string.main_settings_search_title), Icons.Default.Search, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.BACKUPS -> SettingsSectionSpec(category, "Backups", Icons.Default.Sync, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.CONNECT -> SettingsSectionSpec(category, "Rooster TV Connect", Icons.Default.SettingsRemote, destination = SettingsSectionDestination.Inline)
     SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
     SettingsCategory.SHARING -> SettingsSectionSpec(category, stringResource(R.string.settings_sharing_title), Icons.Default.People, destination = SettingsSectionDestination.Inline)
@@ -208,6 +210,9 @@ fun SettingsScreen(
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel(),
     partyViewModel: PartyViewModel = hiltViewModel()
 ) {
+    val activeProfileId by profileViewModel.activeProfileId.collectAsStateWithLifecycle()
+    val profiles by profileViewModel.profiles.collectAsStateWithLifecycle()
+    val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
     val isPrimaryProfileActive by profileViewModel.isPrimaryProfileActive.collectAsStateWithLifecycle()
     val isAddonManagementReadOnly by profileViewModel.isAddonManagementReadOnly.collectAsStateWithLifecycle()
     val isWatchPartyAvailable by partyViewModel.party.available.collectAsStateWithLifecycle()
@@ -228,7 +233,9 @@ fun SettingsScreen(
         return
     }
 
-    val isEssentialMode = loadedExperienceMode == ExperienceMode.ESSENTIAL
+    var enteredInBasicMode by remember(activeProfileId) { mutableStateOf(true) }
+    LaunchedEffect(activeProfileId) { experienceModeViewModel.setMode(ExperienceMode.ESSENTIAL) }
+    val isEssentialMode = enteredInBasicMode || loadedExperienceMode != ExperienceMode.ADVANCED
 
     val visibleCategories = remember(isPrimaryProfileActive, isEssentialMode, isWatchPartyAvailable) {
         visibleSettingsCategories(
@@ -253,6 +260,7 @@ fun SettingsScreen(
     val contentFocusRequesters = remember {
         mapOf(
             SettingsCategory.SEARCH to FocusRequester(),
+            SettingsCategory.CONNECT to FocusRequester(),
             SettingsCategory.APPEARANCE to FocusRequester(),
             SettingsCategory.EXPERIENCE to FocusRequester(),
             SettingsCategory.PROFILES to FocusRequester(),
@@ -759,6 +767,7 @@ fun SettingsScreen(
                                 allowDetailAutofocus = allowDetailAutofocus,
                                 contentFocusRequesters = contentFocusRequesters,
                                 experienceModeViewModel = experienceModeViewModel,
+                                onSelectAdvanced = { enteredInBasicMode = false },
                                 integrationSection = integrationSection,
                                 onSelectIntegrationSection = { section ->
                                     if (section != IntegrationSettingsSection.Hub) {
@@ -879,9 +888,11 @@ fun SettingsScreen(
                                             focusedTabCategory = section.category
                                         }
                                     },
-                                    title = section.title,
+                                    title = if (section.category == SettingsCategory.PROFILES && activeProfile != null)
+                                        "Profile · ${activeProfile.name}" else section.title,
                                     icon = section.icon,
                                     rawIconRes = section.rawIconRes,
+                                    profileAvatar = if (section.category == SettingsCategory.PROFILES) activeProfile else null,
                                     isSelected = selectedCategory == section.category,
                                     focusRequester = railFocusRequesters[section.category],
                                     onClick = { onSectionClick(section) },
@@ -927,6 +938,7 @@ fun SettingsScreen(
                         allowDetailAutofocus = allowDetailAutofocus,
                         contentFocusRequesters = contentFocusRequesters,
                         experienceModeViewModel = experienceModeViewModel,
+                        onSelectAdvanced = { enteredInBasicMode = false },
                         integrationSection = integrationSection,
                         onSelectIntegrationSection = { section ->
                             if (section != IntegrationSettingsSection.Hub) {
@@ -970,6 +982,7 @@ private fun SettingsDetailPane(
     allowDetailAutofocus: Boolean,
     contentFocusRequesters: Map<SettingsCategory, FocusRequester>,
     experienceModeViewModel: ExperienceModeSettingsViewModel,
+    onSelectAdvanced: () -> Unit,
     integrationSection: IntegrationSettingsSection,
     onSelectIntegrationSection: (IntegrationSettingsSection) -> Unit,
     integrationHubReturnSection: IntegrationSettingsSection,
@@ -995,6 +1008,10 @@ private fun SettingsDetailPane(
     CompositionLocalProvider(LocalSettingsSearchJump provides searchJump) {
     when (selectedCategory) {
         SettingsCategory.SEARCH -> searchPane()
+        SettingsCategory.BACKUPS -> SharingSettingsContent(onBack = {}, backupsOnly = true)
+        SettingsCategory.CONNECT -> Column { SettingsDetailHeader(title = "Rooster TV Connect", subtitle = "Receive playback and control this TV")
+            SettingsActionRow(title = "Open Rooster TV Connect", subtitle = "Pair devices and manage playback", onClick = onNavigateToConnect, modifier = if (allowDetailAutofocus) Modifier.focusRequester(contentFocusRequesters.getValue(SettingsCategory.CONNECT)) else Modifier)
+        }
         SettingsCategory.VPN -> VpnSettingsContent(
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.VPN]
@@ -1004,6 +1021,7 @@ private fun SettingsDetailPane(
         )
         SettingsCategory.EXPERIENCE -> EssentialAdvancedSettingsContent(
             experienceModeViewModel = experienceModeViewModel,
+            onSelectAdvanced = onSelectAdvanced,
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.EXPERIENCE]
             } else {
@@ -1067,6 +1085,7 @@ private fun SettingsDetailPane(
         SettingsCategory.ADVANCED -> if (isEssentialMode) {
             EssentialAdvancedSettingsContent(
                 experienceModeViewModel = experienceModeViewModel,
+                onSelectAdvanced = onSelectAdvanced,
                 initialFocusRequester = if (allowDetailAutofocus) {
                     contentFocusRequesters[SettingsCategory.ADVANCED]
                 } else {
@@ -1175,10 +1194,9 @@ private fun SettingsDetailPane(
 @Composable
 private fun EssentialAdvancedSettingsContent(
     experienceModeViewModel: ExperienceModeSettingsViewModel,
+    onSelectAdvanced: () -> Unit,
     initialFocusRequester: FocusRequester?
 ) {
-    var showConfirmation by remember { mutableStateOf(false) }
-
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -1192,7 +1210,10 @@ private fun EssentialAdvancedSettingsContent(
                 title = stringResource(R.string.experience_mode_switch_to_advanced),
                 subtitle = stringResource(R.string.experience_mode_switch_to_advanced_subtitle),
                 value = stringResource(R.string.experience_mode_essential),
-                onClick = { showConfirmation = true },
+                onClick = {
+                    onSelectAdvanced()
+                    experienceModeViewModel.setMode(ExperienceMode.ADVANCED)
+                },
                 modifier = if (initialFocusRequester != null) {
                     Modifier.focusRequester(initialFocusRequester)
                 } else {
@@ -1202,13 +1223,6 @@ private fun EssentialAdvancedSettingsContent(
         }
     }
 
-    if (showConfirmation) {
-        ExperienceModeConfirmationDialog(
-            targetMode = ExperienceMode.ADVANCED,
-            onConfirm = { experienceModeViewModel.setMode(ExperienceMode.ADVANCED) },
-            onDismiss = { showConfirmation = false }
-        )
-    }
 }
 
 @Composable

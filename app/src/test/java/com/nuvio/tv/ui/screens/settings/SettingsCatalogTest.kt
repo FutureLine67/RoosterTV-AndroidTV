@@ -1,144 +1,40 @@
 package com.nuvio.tv.ui.screens.settings
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
-
 class SettingsCatalogTest {
-
-    @Test
-    fun `primary profile in advanced debug build sees every category in group order`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = true,
-            isEssentialMode = false,
-            isDebugBuild = true
-        )
-
-        assertEquals(
-            listOf(
-                SettingsCategory.SEARCH,
-                SettingsCategory.ACCOUNT,
-                SettingsCategory.SHARING,
-                SettingsCategory.APPEARANCE,
-                SettingsCategory.LAYOUT,
-                SettingsCategory.SIDE_MENU,
-                SettingsCategory.CONTENT_DISCOVERY,
-                SettingsCategory.PLAYBACK,
-                SettingsCategory.REMOTE_BUTTONS,
-                SettingsCategory.SPORTS,
-                SettingsCategory.CALENDAR,
-                SettingsCategory.VPN,
-                SettingsCategory.INTEGRATION,
-                SettingsCategory.TRACKING,
-                SettingsCategory.ADVANCED,
-                SettingsCategory.ABOUT,
-                SettingsCategory.DEBUG
-            ).filter { it != SettingsCategory.VPN || com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled },
-            categories
-        )
-    }
-
-    @Test
-    fun `secondary profile does not see account or profiles`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = false,
-            isEssentialMode = false,
-            isDebugBuild = false
-        )
-
-        assertFalse(SettingsCategory.ACCOUNT in categories)
-        assertFalse(SettingsCategory.PROFILES in categories)
-        assertEquals(listOf(SettingsCategory.SEARCH, SettingsCategory.SHARING), categories.take(2))
-    }
-
-    @Test
-    fun `debug is hidden in release builds and in essential mode`() {
-        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false))
-        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(true, isEssentialMode = true, isDebugBuild = true))
-    }
-
-    @Test
-    fun `experience never appears in the rail`() {
-        allCombinations().forEach { categories ->
-            assertFalse(SettingsCategory.EXPERIENCE in categories)
-        }
-    }
-
-    @Test
-    fun `about is the last regular category`() {
-        allCombinations().forEach { categories ->
-            val withoutDebug = categories - SettingsCategory.DEBUG
-            assertEquals(SettingsCategory.ABOUT, withoutDebug.last())
-        }
-    }
-
-    @Test
-    fun `each group is contiguous in every configuration`() {
-        allCombinations().forEach { categories ->
-            val groupRuns = categories.map { it.group }.fold(mutableListOf<SettingsRailGroup>()) { runs, group ->
-                if (runs.lastOrNull() != group) runs.add(group)
-                runs
-            }
-            assertEquals(groupRuns.distinct(), groupRuns)
-        }
-    }
-
-    @Test
-    fun `dividers are placed only where the group changes`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = true,
-            isEssentialMode = false,
-            isDebugBuild = true
-        )
-        val dividerBefore = categories.indices.filter { categories.startsNewGroup(it) }.map { categories[it] }
-
-        assertEquals(
-            listOf(
-                SettingsCategory.APPEARANCE,
-                SettingsCategory.CONTENT_DISCOVERY,
-                SettingsCategory.SPORTS,
-                SettingsCategory.INTEGRATION,
-                SettingsCategory.ADVANCED
-            ),
-            dividerBefore
-        )
-        assertFalse(categories.startsNewGroup(0))
-    }
-
-    @Test
-    fun `secondary profile rail starts without a divider`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = false,
-            isEssentialMode = true,
-            isDebugBuild = false
-        )
-        assertFalse(categories.startsNewGroup(0))
-        assertTrue(categories.startsNewGroup(categories.indexOf(SettingsCategory.CONTENT_DISCOVERY)))
-    }
-
-    @Test
-    fun `watch party shows for every profile only while available`() {
-        listOf(true, false).forEach { primary ->
-            val available = visibleSettingsCategories(primary, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true)
-            val unavailable = visibleSettingsCategories(primary, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = false)
-            assertTrue(SettingsCategory.WATCH_PARTY in available)
-            assertFalse(SettingsCategory.WATCH_PARTY in unavailable)
-        }
-        assertEquals(
-            listOf(SettingsCategory.SEARCH, SettingsCategory.ACCOUNT, SettingsCategory.SHARING, SettingsCategory.WATCH_PARTY),
-            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(4)
-        )
-    }
-
-    private fun allCombinations(): List<List<SettingsCategory>> =
-        listOf(true, false).flatMap { primary ->
-            listOf(true, false).flatMap { essential ->
-                listOf(true, false).flatMap { debug ->
-                    listOf(true, false).map { watchParty ->
-                        visibleSettingsCategories(primary, essential, debug, watchParty)
-                    }
-                }
-            }
-        }
+ @Test fun basicSettingsOrderAndVisibility() {
+  val categories = visibleSettingsCategories(true, true, false, true)
+  assertTrue(SettingsCategory.PROFILES in categories)
+  assertTrue(SettingsCategory.CONNECT in categories)
+  assertFalse(SettingsCategory.VPN in categories)
+  assertFalse(SettingsCategory.EXPERIENCE in categories)
+  assertEquals(SettingsCategory.CONTENT_DISCOVERY, categories[categories.indexOf(SettingsCategory.WATCH_PARTY) + 1])
+  assertEquals(listOf(SettingsCategory.REMOTE_BUTTONS, SettingsCategory.SIDE_MENU, SettingsCategory.ADVANCED), categories.takeLast(3))
+ }
+ @Test fun advancedVpnIsLastAndRespectsDistribution() {
+  val categories = visibleSettingsCategories(true, false, true)
+  assertEquals(com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled, SettingsCategory.VPN in categories)
+  if (com.nuvio.tv.core.build.AppFeaturePolicy.vpnEnabled) assertEquals(SettingsCategory.VPN, categories.last())
+ }
+ @Test fun secondaryProfileCannotManageAccount() {
+  val categories = visibleSettingsCategories(false, true, false)
+  assertFalse(SettingsCategory.ACCOUNT in categories)
+  assertTrue(SettingsCategory.PROFILES in categories)
+  assertFalse(categories.startsNewGroup(0))
+ }
+ @Test fun unavailablePartyIsHidden() {
+  assertFalse(SettingsCategory.WATCH_PARTY in visibleSettingsCategories(true, true, false, false))
+ }
+ @Test fun groupsAndVisibilityRemainConsistentAcrossConfigurations() {
+  for (primary in listOf(true, false)) for (basic in listOf(true, false)) for (debug in listOf(true, false)) for (party in listOf(true, false)) {
+   val categories = visibleSettingsCategories(primary, basic, debug, party)
+   val runs = categories.map { it.group }.fold(mutableListOf<SettingsRailGroup>()) { groups, group -> if (groups.lastOrNull() != group) groups.add(group); groups }
+   assertEquals(runs.distinct(), runs)
+   assertEquals(primary, SettingsCategory.ACCOUNT in categories)
+   assertEquals(party, SettingsCategory.WATCH_PARTY in categories)
+   assertEquals(debug && !basic, SettingsCategory.DEBUG in categories)
+   assertEquals(!basic, SettingsCategory.BACKUPS in categories)
+   for (index in categories.indices) assertEquals(index > 0 && categories[index - 1].group != categories[index].group, categories.startsNewGroup(index))
+  }
+ }
 }

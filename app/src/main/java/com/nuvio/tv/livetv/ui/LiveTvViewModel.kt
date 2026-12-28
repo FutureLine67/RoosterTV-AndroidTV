@@ -130,10 +130,12 @@ class LiveTvViewModel @Inject constructor(
     val scheduler: com.nuvio.tv.livetv.record.LiveTvRecordingScheduler,
     private val guideProbeProvider: javax.inject.Provider<com.nuvio.tv.livetv.sports.SportsProbeHost>,
     sportsRepository: com.nuvio.tv.livetv.sports.SportsRepository,
-    private val hooks: com.nuvio.tv.livetv.player.LiveTvPlayerHooks
+    private val hooks: com.nuvio.tv.livetv.player.LiveTvPlayerHooks,
+    private val connectLiveTvStatusBridge: com.nuvio.tv.connect.ConnectLiveTvStatusBridge
 ) : ViewModel(), com.nuvio.tv.livetv.player.LiveTvPlayerHooks.Owner {
 
     init {
+        connectLiveTvStatusBridge.start()
         // Google Drive sync (if connected): pick up a newer setup from another TV.
         driveSync.start()
     }
@@ -1167,7 +1169,9 @@ class LiveTvViewModel @Inject constructor(
         playback.play(channel)
     }
 
-    fun toggleFavorite(channel: LiveChannel) = viewModelScope.launch { prefs.toggleFavorite(channel.key) }
+    fun toggleFavorite(channel: LiveChannel) = viewModelScope.launch {
+        if (!prefs.toggleFavorite(channel.key)) com.nuvio.tv.livetv.record.LiveTvNotice.show("Favorite saved on this TV, but account sync could not queue it. Try again when your profile is connected.")
+    }
     fun moveFavorite(channel: LiveChannel, delta: Int) = viewModelScope.launch {
         keepShownOrder(ChannelGroup.FAVORITES)
         when (prefs.moveFavorite(channel.key, delta)) {
@@ -1182,7 +1186,7 @@ class LiveTvViewModel @Inject constructor(
 
     /** Saves Pick favorites: of [inList], exactly [chosen] are favorites. */
     fun saveFavorites(inList: List<LiveChannel>, chosen: Set<String>) = viewModelScope.launch {
-        prefs.setFavoritesIn(inList.map { it.key }, chosen)
+        if (!prefs.setFavoritesIn(inList.map { it.key }, chosen)) com.nuvio.tv.livetv.record.LiveTvNotice.show("Favorites saved on this TV, but some changes could not be queued for account sync.")
     }
     fun hideChannel(channel: LiveChannel) = viewModelScope.launch { prefs.setChannelHidden(channel.key, true) }
     fun hideGroup(groupId: String) = viewModelScope.launch {

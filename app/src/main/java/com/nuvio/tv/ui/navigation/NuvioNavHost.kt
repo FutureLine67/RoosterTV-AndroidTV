@@ -71,6 +71,7 @@ import com.nuvio.tv.ui.screens.settings.LicensesAttributionsScreen
 import com.nuvio.tv.ui.screens.settings.PlaybackSettingsScreen
 import com.nuvio.tv.ui.screens.settings.SettingsScreen
 import com.nuvio.tv.connect.ConnectGuestGateScreen
+import com.nuvio.tv.connect.ConnectHandoffIndicator
 import com.nuvio.tv.connect.ConnectLaunchSpec
 import com.nuvio.tv.connect.ConnectPlaybackBridge
 import com.nuvio.tv.connect.ConnectSettingsScreen
@@ -235,6 +236,9 @@ fun NuvioNavHost(
                             pendingConnectOpen = null
                         }
                     }
+                }
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(18.dp)) {
+                    ConnectHandoffIndicator(connectState)
                 }
                 // Approval prompts (replace playback, host source, transfer control, profile PIN)
                 // must appear over whatever screen is open, not only on the Connect settings page.

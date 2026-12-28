@@ -7,6 +7,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.data.local.ProfileDataStore
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.watchstats.WatchStatsRepository
+import com.nuvio.tv.livetv.sync.ProfileFavoriteQueue
 import com.nuvio.tv.domain.model.UserProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Singleton
@@ -31,6 +33,7 @@ class ProfileManager @Inject constructor(
     private val credentialStores: Set<@JvmSuppressWildcards ProfileScopedCredentialStore>,
     @ApplicationContext private val context: Context,
     private val watchStats: WatchStatsRepository,
+    private val favoriteQueue: Provider<ProfileFavoriteQueue>,
 ) {
     companion object {
         const val MAX_PROFILES = Int.MAX_VALUE // PostgreSQL integer ID range, never enumerate all slots.
@@ -171,15 +174,23 @@ class ProfileManager @Inject constructor(
      * the next profile created with the same id would otherwise inherit it.
      */
     suspend fun replaceAllProfiles(remoteProfiles: List<UserProfile>) {
-        val previousIds = profileDataStore.profilesList.first().map { it.id }.toSet()
-        profileDataStore.replaceAllProfiles(remoteProfiles)
+        val previousProfiles = profileDataStore.profilesList.first()
+        val previousIds = previousProfiles.map { it.id }.toSet()
         val remoteIds = remoteProfiles.map { it.id }.toSet()
         (previousIds - remoteIds).forEach { id -> removeLocalProfileData(id) }
+        val remoteById = remoteProfiles.associateBy { it.id }
+        previousProfiles.forEach { old ->
+            val replacement = remoteById[old.id]
+            if (replacement != null && old.serverUuid != null && replacement.serverUuid != null &&
+                old.serverUuid != replacement.serverUuid) removeLocalProfileData(old.id)
+        }
+        profileDataStore.replaceAllProfiles(remoteProfiles)
         (remoteIds - previousIds).forEach { id -> factory.markProfileCreated(id) }
     }
 
     private suspend fun removeLocalProfileData(id: Int) {
         if (id == 1) return
+        check(favoriteQueue.get().clearProfile(id)) { "Could not clear pending channel favorites for profile $id" }
         try {
             watchStats.clearProfile(id)
         } catch (failure: IOException) {

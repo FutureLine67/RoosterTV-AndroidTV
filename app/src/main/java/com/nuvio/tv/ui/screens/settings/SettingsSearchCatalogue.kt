@@ -51,7 +51,7 @@ internal fun settingsSearchCatalogue(
         row(R.string.iptv_settings_turn_off_setup_sync, R.string.iptv_settings_stop_syncing_on_this_tv_the_saved_copy)
         row(R.string.iptv_settings_delete_saved_setup, R.string.iptv_settings_remove_the_saved_copy_and_stop_syncing)
     }
-    group(SettingsCategory.SHARING, SharingSections.BACKUPS, string(R.string.sharing_section_backups)) {
+    group(SettingsCategory.BACKUPS, SharingSections.BACKUPS, string(R.string.sharing_section_backups)) {
         row(R.string.iptv_backup_save_on_tv, R.string.iptv_backup_save_on_tv_description)
         row(R.string.iptv_backup_restore_on_tv, R.string.iptv_backup_restore_on_tv_description)
         row(R.string.iptv_backup_with_phone, R.string.iptv_backup_with_phone_description)

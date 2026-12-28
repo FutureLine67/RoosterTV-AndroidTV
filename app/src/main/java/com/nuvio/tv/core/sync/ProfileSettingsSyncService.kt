@@ -594,7 +594,7 @@ class ProfileSettingsSyncService @Inject constructor(
         }
         content.favorites?.let { target ->
             if (target != current.favorites) {
-                preferences.setFavorites(target)
+                preferences.applySetupFavorites(target)
                 changed = true
             }
         }

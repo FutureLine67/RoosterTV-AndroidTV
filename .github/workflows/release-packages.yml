@@ -13,12 +13,12 @@ on:
         description: Version shown to viewers
         required: true
         type: string
-        default: "0.1.0-alpha.14"
+        default: "0.1.0-alpha.15"
       version_code:
         description: Monotonically increasing Android version code
         required: true
         type: string
-        default: "108614"
+        default: "108615"
   workflow_call:
     inputs:
       edition:
@@ -30,12 +30,12 @@ on:
         description: Version shown to viewers
         required: true
         type: string
-        default: "0.1.0-alpha.14"
+        default: "0.1.0-alpha.15"
       version_code:
         description: Monotonically increasing Android version code
         required: true
         type: string
-        default: "108614"
+        default: "108615"
 
 permissions:
   contents: read

@@ -59,6 +59,7 @@ private sealed interface SyncDialog {
 @Composable
 internal fun SharingSettingsContent(
     onBack: () -> Unit,
+    backupsOnly: Boolean = false,
     onManageProfiles: () -> Unit = {},
     initialFocusRequester: FocusRequester? = null,
     allowDetailAutofocus: Boolean = true,
@@ -77,7 +78,7 @@ internal fun SharingSettingsContent(
     var editing by remember(active) { mutableStateOf(false) }
     if (editing) ActiveProfileDialog { editing = false }
     var view by remember { mutableStateOf(SharingView.MAIN) }
-    var open by remember(jump) { mutableStateOf(setOf(jump?.destination?.section ?: SharingSections.PROFILES)) }
+    var open by remember(jump) { mutableStateOf(setOf(if (backupsOnly) SharingSections.BACKUPS else jump?.destination?.section ?: SharingSections.PROFILES)) }
     var openCategories by remember { mutableStateOf(setOf<SharingCategory>()) }
     var copyCategories by remember { mutableStateOf(setOf<SharingCategory>()) }
     var field by remember { mutableStateOf<SharingField?>(null) }
@@ -157,7 +158,7 @@ internal fun SharingSettingsContent(
     }
 
     val title = when (view) {
-        SharingView.MAIN -> stringResource(R.string.settings_sharing_title)
+        SharingView.MAIN -> if (backupsOnly) "Backups" else stringResource(R.string.settings_sharing_title)
         SharingView.COPY -> stringResource(R.string.sharing_copy_title)
         SharingView.REVIEW -> stringResource(R.string.sharing_review_title)
     }
@@ -211,6 +212,7 @@ internal fun SharingSettingsContent(
                     }
                 }
                 SharingView.MAIN -> {
+                    if (!backupsOnly) {
                     // ------------------------------------------------ Profiles
                     sectionHeader(SharingSections.PROFILES, context.getString(R.string.sharing_section_profiles), context.getString(R.string.sharing_section_profiles_summary),
                         Icons.Default.People, open, initialFocusRequester ?: sectionRequester(SharingSections.PROFILES), ::toggle)
@@ -316,6 +318,8 @@ internal fun SharingSettingsContent(
                             item(key = "sync_unavailable") { SettingsNote(context.getString(R.string.iptv_settings_google_drive_sync_needs_to_be_set_up), indent) }
                         }
                     }
+                    }
+                    if (backupsOnly) {
                     // ------------------------------------------------ Backups
                     sectionHeader(SharingSections.BACKUPS, context.getString(R.string.sharing_section_backups), backupMessage ?: context.getString(R.string.iptv_backup_file_summary),
                         Icons.Default.Backup, open, sectionRequester(SharingSections.BACKUPS), ::toggle)
@@ -338,6 +342,8 @@ internal fun SharingSettingsContent(
                             SettingsActionRow(context.getString(R.string.iptv_backup_with_phone), context.getString(R.string.iptv_backup_with_phone_description), onClick = { withLogins { dialog = SyncDialog.BackupPhone } }, modifier = indent)
                         }
                     }
+                    }
+                    if (!backupsOnly) {
                     // ------------------------------------------------ Choices for each setting
                     sectionHeader(SharingSections.CHOICES, context.getString(R.string.sharing_section_choices), context.getString(R.string.sharing_section_choices_summary),
                         Icons.Default.Tune, open, sectionRequester(SharingSections.CHOICES), ::toggle)
@@ -361,6 +367,7 @@ internal fun SharingSettingsContent(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

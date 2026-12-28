@@ -4,6 +4,7 @@ import android.content.Context
 import com.nuvio.tv.data.local.ProfileDataStore
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.watchstats.WatchStatsRepository
+import com.nuvio.tv.livetv.sync.ProfileFavoriteQueue
 import com.nuvio.tv.domain.model.UserProfile
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -21,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import javax.inject.Provider
 
 class ProfileManagerRemovedProfileDataTest {
 
@@ -52,7 +54,9 @@ class ProfileManagerRemovedProfileDataTest {
         factory = mockk(relaxed = true)
         credentialStore = mockk(relaxed = true)
         watchStats = mockk(relaxed = true)
-        manager = ProfileManager(profileDataStore, factory, setOf(credentialStore), context, watchStats)
+        val favoriteQueue = mockk<ProfileFavoriteQueue> { every { clearProfile(any()) } returns true }
+        val favoriteQueueProvider = mockk<Provider<ProfileFavoriteQueue>> { every { get() } returns favoriteQueue }
+        manager = ProfileManager(profileDataStore, factory, setOf(credentialStore), context, watchStats, favoriteQueueProvider)
     }
 
     @After

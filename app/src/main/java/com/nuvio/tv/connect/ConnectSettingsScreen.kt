@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
 @Composable
@@ -138,11 +140,52 @@ fun ConnectSettingsScreen(
 
         state.activeSession?.let { session ->
             ConnectCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Now on TV", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
-                    Text(session.title, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("NOW PLAYING", color = Color(0xFFFF8A32), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(
+                            modifier = Modifier.size(56.dp)
+                                .background(Color(0xFF363943), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (session.contentKind == "live") "TV" else "▶",
+                                color = Color(0xFFFF8A32),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            )
+                            if (session.artworkUrl != null) {
+                                AsyncImage(
+                                    model = session.artworkUrl,
+                                    contentDescription = session.title,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                        }
+                        Column {
+                            Text(session.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (session.sourceMode == "phone") "Playing from phone" else "Playing from this TV's sources",
+                                color = NuvioTheme.colors.TextSecondary
+                            )
+                        }
+                    }
+                    session.durationMs?.takeIf { it > 0L }?.let { duration ->
+                        val progress = (session.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(8.dp)
+                                .background(NuvioTheme.colors.TextSecondary.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(progress).height(8.dp)
+                                    .background(Color(0xFFFF8A32), RoundedCornerShape(8.dp))
+                            )
+                        }
+                    }
                     Text(
-                        text = "${session.state.replaceFirstChar { it.uppercase() }} · ${formatPosition(session.positionMs)}",
+                        text = "${session.state.replaceFirstChar { it.uppercase() }} · ${formatPosition(session.positionMs)}" +
+                            (session.durationMs?.takeIf { it > 0L }?.let { " / ${formatPosition(it)}" } ?: ""),
                         color = NuvioTheme.colors.TextSecondary
                     )
                     if (session.isGuest) {
@@ -197,14 +240,19 @@ fun ConnectSettingsScreen(
 @Composable
 internal fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel) {
     val challenge = state.challenge
+    // Show a fresh 8-digit code as soon as this screen opens, so a phone or remote that tries
+    // to connect for the first time can read the code on the TV.
+    LaunchedEffect(challenge?.challengeId) {
+        if (challenge == null) viewModel.requestPairingCode()
+    }
     if (challenge == null) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Pair a guest", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
+            Text("Connect a phone or remote", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium)
             Text(
-                "A guest enters this code on their phone. Their own account stays on the phone.",
+                "Show the 8-digit code on this TV. Enter it on the phone or remote the first time it connects.",
                 color = NuvioTheme.colors.TextSecondary
             )
-            ConnectButton(label = "Pair a guest", onClick = viewModel::requestPairingCode)
+            ConnectButton(label = "Show pairing code", onClick = viewModel::requestPairingCode)
         }
         return
     }
@@ -246,11 +294,10 @@ internal fun ChallengeSection(state: ConnectUiState, viewModel: ConnectViewModel
                 }
                 Text("Expires in ${formatCountdown(remaining)}", color = NuvioTheme.colors.TextSecondary)
             }
-            Text(
-                "Or scan this code: ${challenge.qrPayload.orEmpty()}",
-                color = NuvioTheme.colors.TextSecondary
-            )
-            challenge.qrPayload?.let { payload -> QrCode(payload) }
+            challenge.qrPayload?.let { payload ->
+                Text("Or scan with the Rooster TV phone app", color = NuvioTheme.colors.TextSecondary)
+                QrCode(payload)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ConnectButton(label = "New code", onClick = viewModel::requestPairingCode)

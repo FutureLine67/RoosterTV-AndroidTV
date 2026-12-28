@@ -8,6 +8,7 @@ import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.livetv.data.LiveTvChannelStore
 import com.nuvio.tv.livetv.data.LiveTvPreferences
 import com.nuvio.tv.livetv.model.LiveChannel
+import com.nuvio.tv.livetv.model.ChannelPlacement
 import com.nuvio.tv.livetv.parental.ParentalControls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.ConcurrentHashMap
@@ -49,6 +50,9 @@ class SportsWatchViewModel @Inject constructor(
     /** Add-ons that give live game streams, for the gear panel's Backups & game channels page. */
     suspend fun liveStreamAddonNames(): List<String> = repo.liveStreamAddonNames()
     val currentProfile: StateFlow<Int> = profiles.activeProfileId
+    val favoriteKeys: StateFlow<Set<String>> = preferences.userState
+        .map { user -> user.favorites.mapTo(HashSet()) { ChannelPlacement.baseKeyOf(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     private val openingProfile = currentProfile.value
     private val leases = ConcurrentHashMap.newKeySet<SportsViewingLease>()
 
@@ -95,6 +99,11 @@ class SportsWatchViewModel @Inject constructor(
     val allowedChannels: StateFlow<List<LiveChannel>> = combine(permissions, currentProfile) { snapshot, profile ->
         if (snapshot == null || !SportsWatchPolicy.sameProfile(openingProfile, profile)) emptyList()
         else snapshot.allowed.values.toList()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val allowedLocalChannels: StateFlow<List<LiveChannel>> = combine(permissions, currentProfile) { snapshot, profile ->
+        if (snapshot == null || !SportsWatchPolicy.sameProfile(openingProfile, profile)) emptyList()
+        else snapshot.playlist.filter(snapshot.rules::permitsLocal)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val clock = flow {
@@ -201,6 +210,13 @@ class SportsWatchViewModel @Inject constructor(
         val latestRules = (rules.value ?: return false).copy(
             sports = settings.value, unlockedGroups = ParentalControls.unlocked.value)
         return freshSource(channel, snapshot, latestRules) == channel && profileStillCurrent()
+    }
+
+    fun mayPlayLocal(channel: LiveChannel): Boolean {
+        if (!profileStillCurrent()) return false
+        val latestRules = (rules.value ?: return false).copy(unlockedGroups = ParentalControls.unlocked.value)
+        val current = channels.displayChannels.value.firstOrNull { it.key == channel.key } ?: return false
+        return latestRules.permitsLocal(current) && current == channel && profileStillCurrent()
     }
 
     private fun profileStillCurrent(): Boolean = profiles.activeProfileReady.value &&

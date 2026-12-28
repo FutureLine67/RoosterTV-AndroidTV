@@ -114,7 +114,9 @@ class ConnectExactLookup @Inject constructor(
         if (request.mode != "local") return null
         val content = request.content
         val kind = content.kind.lowercase()
-        if (kind == "live" || kind == "catchup") {
+        // A station match is not a verified catch-up program or broadcast asset.
+        if (kind == "catchup") return null
+        if (kind == "live") {
             return localResolver?.resolveLive(request)
         }
         val type = when (kind) {

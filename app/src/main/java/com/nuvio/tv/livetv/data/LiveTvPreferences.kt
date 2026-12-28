@@ -33,6 +33,7 @@ import com.nuvio.tv.livetv.sync.SyncPart
 import com.nuvio.tv.livetv.sync.TvSharedSettingsSync
 import com.nuvio.tv.livetv.sync.TvPreferenceSettingsSync
 import com.nuvio.tv.livetv.sync.SyncParts
+import com.nuvio.tv.livetv.sync.ProfileFavoriteQueue
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +64,9 @@ class LiveTvPreferences @Inject internal constructor(
     private val preferenceSettings: TvPreferenceSettingsSync,
     private val sharingNative: com.nuvio.tv.settings.sharing.SharingNative,
 ) {
+    @Inject lateinit var favoriteQueue: ProfileFavoriteQueue
+    private val favoriteQueueOrNull: ProfileFavoriteQueue?
+        get() = if (::favoriteQueue.isInitialized) favoriteQueue else null
     // A provider edit/restore and publication of its staged imports are ordered together.
     // Unrelated playback/display preferences do not wait for a catalogue import.
     private val sourceMutations = Mutex()
@@ -2023,32 +2027,95 @@ class LiveTvPreferences @Inject internal constructor(
         store.edit { it[my(Keys.hiddenGroups)] = emptySet() }
     }
 
-    suspend fun toggleFavorite(key: String) {
+    suspend fun toggleFavorite(key: String): Boolean {
+        val profile = currentProfile
+        val scope = favoriteQueueOrNull?.activeScope(profile)
+        var desired = false
         store.edit { p ->
-            val cur = decodeStringList(p[my(Keys.favorites)])
-            p[my(Keys.favorites)] = encodeStringList(if (key in cur) cur - key else cur + key)
+            val destination = my(Keys.favorites, profile)
+            val cur = decodeStringList(p[destination])
+            desired = key !in cur
+            p[destination] = encodeStringList(if (desired) cur + key else cur - key)
         }
+        return if (scope != null) favoriteQueueOrNull?.record(scope, key, desired) == true
+            else favoriteQueueOrNull?.syncExpected(profile) != true
     }
 
     /** Replaces this profile's favorite channel list in the given order. */
-    suspend fun setFavorites(keys: List<String>) {
+    suspend fun setFavorites(keys: List<String>): Boolean {
+        val profile = currentProfile
+        val scope = favoriteQueueOrNull?.activeScope(profile)
+        val changes = mutableListOf<Pair<String, Boolean>>()
         store.edit { p ->
-            p[my(Keys.favorites)] = encodeStringList(keys.distinct())
+            val destination = my(Keys.favorites, profile)
+            val old = decodeStringList(p[destination]).toSet()
+            val next = keys.toSet()
+            changes += (old + next).filter { (it in old) != (it in next) }.map { it to (it in next) }
+            p[destination] = encodeStringList(keys.distinct())
         }
+        if (changes.isEmpty()) return true
+        return if (scope != null) changes.map { (key, desired) -> favoriteQueueOrNull?.record(scope, key, desired) == true }.all { it }
+            else favoriteQueueOrNull?.syncExpected(profile) != true
+    }
+
+    /** Legacy whole-setup import cannot create new account favorite operations. */
+    suspend fun applySetupFavorites(keys: List<String>) {
+        val profile = currentProfile
+        val scope = favoriteQueueOrNull?.activeScope(profile)
+        if (scope != null && favoriteQueueOrNull?.pendingReadable(scope) != true) return
+        if (scope != null && favoriteQueueOrNull?.isReconciled(scope) == true) return
+        val pending = if (scope != null) favoriteQueueOrNull?.pending()
+            ?.filter { it.profileIndex == profile && it.profileUuid == profileManager.activeProfile?.serverUuid }
+            .orEmpty() else emptyList()
+        val merged = keys.distinct().toMutableList()
+        pending.forEach { edit ->
+            if (edit.favorite && edit.localChannelKey !in merged) merged.add(edit.localChannelKey)
+            if (!edit.favorite) merged.remove(edit.localChannelKey)
+        }
+        store.edit { p ->
+            if (currentProfile == profile) p[my(Keys.favorites, profile)] = encodeStringList(merged)
+        }
+    }
+
+    /** Apply server-owned favorite values without recording them as new local edits. */
+    suspend fun applySyncedFavorites(profile: Int, changes: Map<String, Boolean>): Boolean {
+        if (changes.isEmpty() || profileManager.activeProfileId.value != profile) return false
+        var applied = false
+        store.edit { p ->
+            if (profileManager.activeProfileId.value != profile) return@edit
+            val destination = my(Keys.favorites, profile)
+            val current = decodeStringList(p[destination])
+            val next = current.filter { changes[it] != false }.toMutableList()
+            changes.forEach { (key, favorite) -> if (favorite && key !in next) next.add(key) }
+            if (next != current) {
+                p[destination] = encodeStringList(next)
+                applied = true
+            }
+        }
+        return applied
     }
 
     /**
      * Pick favorites (several at once): of [inList], exactly [chosen] are favorites afterwards.
      * One save; favorites outside [inList] keep their place, new ones go at the end in list order.
      */
-    suspend fun setFavoritesIn(inList: List<String>, chosen: Set<String>) {
+    suspend fun setFavoritesIn(inList: List<String>, chosen: Set<String>): Boolean {
+        val profile = currentProfile
+        val scope = favoriteQueueOrNull?.activeScope(profile)
+        val changes = mutableListOf<Pair<String, Boolean>>()
         store.edit { p ->
-            val cur = decodeStringList(p[my(Keys.favorites)])
+            val destination = my(Keys.favorites, profile)
+            val cur = decodeStringList(p[destination])
+            val old = cur.toSet()
             val inSet = inList.toHashSet()
             val kept = cur.filter { it !in inSet || it in chosen }
             val keptSet = kept.toHashSet()
-            p[my(Keys.favorites)] = encodeStringList(kept + inList.filter { it in chosen && it !in keptSet }.distinct())
+            p[destination] = encodeStringList(kept + inList.filter { it in chosen && it !in keptSet }.distinct())
+            changes += inList.distinct().filter { (it in old) != (it in chosen) }.map { it to (it in chosen) }
         }
+        if (changes.isEmpty()) return true
+        return if (scope != null) changes.map { (key, desired) -> favoriteQueueOrNull?.record(scope, key, desired) == true }.all { it }
+            else favoriteQueueOrNull?.syncExpected(profile) != true
     }
 
     /** Moves a favorite one spot. Returns 1 if it moved, 0 if already at that end, -1 if not in the list. */
@@ -2081,8 +2148,18 @@ class LiveTvPreferences @Inject internal constructor(
         store.edit { p -> if (!p[my(Keys.ownOrderLists)].isNullOrEmpty()) p[my(Keys.ownOrderLists)] = emptySet() }
     }
 
-    suspend fun clearFavorites() {
-        store.edit { it[my(Keys.favorites)] = encodeStringList(emptyList()) }
+    suspend fun clearFavorites(): Boolean {
+        val profile = currentProfile
+        val scope = favoriteQueueOrNull?.activeScope(profile)
+        var removed = emptyList<String>()
+        store.edit { p ->
+            val destination = my(Keys.favorites, profile)
+            removed = decodeStringList(p[destination])
+            p[destination] = encodeStringList(emptyList())
+        }
+        if (removed.isEmpty()) return true
+        return if (scope != null) removed.distinct().map { favoriteQueueOrNull?.record(scope, it, false) == true }.all { it }
+            else favoriteQueueOrNull?.syncExpected(profile) != true
     }
 
     // ---------- Channels renamed in the playlist ----------
@@ -2752,7 +2829,8 @@ class LiveTvPreferences @Inject internal constructor(
                     addonType = o.optString("addonType"),
                     addonCatalog = o.optString("addonCatalog"),
                     guideNameMatch = o.optBoolean("guideNameMatch", true),
-                    dispatcharr = o.optBoolean("dispatcharr", false)
+                    dispatcharr = o.optBoolean("dispatcharr", false),
+                    favoriteSourceId = o.optString("favoriteSourceId")
                 )
             }
         }.getOrDefault(emptyList())
@@ -2787,6 +2865,7 @@ class LiveTvPreferences @Inject internal constructor(
                         if (s.dispatcharr) put("dispatcharr", true)
                         if (s.addonCatalog.isNotBlank()) put("addonType", s.addonType).put("addonCatalog", s.addonCatalog)
                         if (!s.guideNameMatch) put("guideNameMatch", false)
+                        if (s.favoriteSourceId.isNotBlank()) put("favoriteSourceId", s.favoriteSourceId)
                         if (s.guidesOff.isNotEmpty()) put("guidesOff", JSONArray(s.guidesOff.sorted()))
                         val type = if (s.isStalker) "stalker" else s.sourceType
                         if (type.isNotBlank()) put("sourceType", type)

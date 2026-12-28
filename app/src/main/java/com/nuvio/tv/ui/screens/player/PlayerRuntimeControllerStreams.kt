@@ -2222,6 +2222,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             var autoSelectTriggered = false
             var timeoutElapsed = false
             var lastError: NetworkResult.Error? = null
+            var searchIncomplete = false
             // Completed as soon as a stream is selected or the addon search
             // finishes, so the waiting code below resumes without polling.
             val searchSettled = CompletableDeferred<Unit>()
@@ -2399,6 +2400,10 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                         }
                     }
                 }
+                if (!autoSelectTriggered && innerJob.isActive) {
+                    withTimeoutOrNull(15_000L) { searchSettled.await() }
+                }
+                searchIncomplete = !autoSelectTriggered && innerJob.isActive
                 innerJob.cancel()
             } else if (timeoutSeconds == 0) {
                 timeoutElapsed = true
@@ -2409,6 +2414,10 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 if (!autoSelectTriggered) {
                     lastSuccessData?.let { data -> trySelectStream(data)?.let { recordSelection(it) } }
                 }
+                if (!autoSelectTriggered && innerJob.isActive) {
+                    withTimeoutOrNull(15_000L) { searchSettled.await() }
+                }
+                searchIncomplete = !autoSelectTriggered && innerJob.isActive
                 innerJob.cancel()
             } else {
                 withTimeoutOrNull(NEXT_EPISODE_HARD_TIMEOUT_MS) { searchSettled.await() }
@@ -2418,6 +2427,10 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 if (!autoSelectTriggered) {
                     lastSuccessData?.let { data -> trySelectStream(data)?.let { recordSelection(it) } }
                 }
+                if (!autoSelectTriggered && innerJob.isActive) {
+                    withTimeoutOrNull(15_000L) { searchSettled.await() }
+                }
+                searchIncomplete = !autoSelectTriggered && innerJob.isActive
                 innerJob.cancel()
             }
 
@@ -2472,7 +2485,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 }
                 showEpisodeStreamPicker(
                     video = nextVideo,
-                    forceRefresh = lastError != null || selectedStream != null
+                    forceRefresh = searchIncomplete || lastError != null || selectedStream != null
                 )
             }
         } catch (e: CancellationException) {
