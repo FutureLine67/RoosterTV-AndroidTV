@@ -74,6 +74,8 @@ fun AboutSettingsContent(
     initialFocusRequester: FocusRequester? = null
 ) {
     val context = LocalContext.current
+    val feedback = remember { mutableStateOf(false) }
+    if (feedback.value) com.roostertv.local.FeedbackDialog { feedback.value = false }
     val aboutScrollState = rememberScrollState()
     var firstRowFocused by remember { mutableStateOf(false) }
     val firstRowModifier = Modifier.onFocusChanged { firstRowFocused = it.isFocused }
@@ -166,6 +168,12 @@ fun AboutSettingsContent(
                                 }
                             )
 
+                            SettingsActionRow(
+                                title = "Suggestions & Bugs",
+                                subtitle = "Send private feedback to RoosterTV",
+                                trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                onClick = { feedback.value = true }
+                            )
                             if (AppFeaturePolicy.supportNuvioEnabled) {
                                 SettingsActionRow(
                                     title = stringResource(R.string.support_nuvio_name),

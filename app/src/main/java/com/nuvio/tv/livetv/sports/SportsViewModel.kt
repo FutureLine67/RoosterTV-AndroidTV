@@ -33,8 +33,10 @@ class SportsViewModel @Inject constructor(
     private val recordings: com.nuvio.tv.livetv.record.LiveTvRecordingScheduler,
     private val watchSelection: SportsWatchSelection,
     private val profiles: com.nuvio.tv.core.profile.ProfileManager,
+    private val localAuth: io.github.jan.supabase.auth.Auth,
     probeHost: SportsProbeHost,
 ) : ViewModel() {
+    internal fun localToken() = localAuth.currentSessionOrNull()?.accessToken
     private val channelProbeHost = probeHost.bind(viewModelScope)
     internal val channelChecks get() = channelProbeHost.results
     internal val probeBlockedByPlayback get() = channelProbeHost.blockedByPlayback

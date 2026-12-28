@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.profile
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.tv.material3.MaterialTheme
@@ -1090,6 +1092,7 @@ internal fun ProfileGrid(
             }
 
             Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(gridItemGap),
                 verticalAlignment = Alignment.Top
             ) {

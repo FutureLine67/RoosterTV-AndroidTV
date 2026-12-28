@@ -1795,6 +1795,12 @@ private fun PlaybackNavHost(
             )
         }
 
+        forkPageComposable(Screen.Local.route) {
+            com.nuvio.tv.livetv.sports.LocalTvPage(
+                onLive = { com.nuvio.tv.livetv.sports.openLiveTvFullscreen(navController) }
+            )
+        }
+
         forkPageComposable(Screen.Sports.route) { sportsEntry ->
             // A Sports page that isn't the one on screen (left behind by a page switch that got
             // cut short) stays drawn and working out of sight, a second copy alongside the real one,
@@ -2057,7 +2063,7 @@ private fun PlaybackNavHost(
             )
         }
 
-        composable(Screen.AddonManager.route) {
+        if (AppFeaturePolicy.pluginsEnabled) composable(Screen.AddonManager.route) {
             AddonManagerScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onBackPress = { navController.popBackStack() },

@@ -95,8 +95,8 @@ class TvPreferenceSettingsSync internal constructor(
         }
         // Profile IDs can be reused. A locally confirmed deletion clears that slot's settings in
         // the saved copy. A device that has never seen the slot leaves its saved choices alone.
-        for (id in 2..ProfileManager.MAX_PROFILES) {
-            if (factory.isProfileDeleted(id)) {
+        for (id in factory.deletedIdsSnapshot()) {
+            if (id > 1 && factory.isProfileDeleted(id)) {
                 for (feature in TvSettingsFields.profileFeatures) for (name in TvSettingsFields.forFeature(feature).keys) {
                     data.put(TvSettingsFields.wire(feature, id, name), TvSettingsFields.resetEntry())
                 }
@@ -191,9 +191,21 @@ internal object TvSettingsFields {
     // DataStore key's type and crash the next settings read.
     private val types = buildMap {
         for ((feature, fields) in global) fields.forEach { (name, type) -> put(wire(feature, null, name), type) }
-        for (id in 1..ProfileManager.MAX_PROFILES) for ((feature, fields) in perProfile) {
-            fields.forEach { (name, type) -> put(wire(feature, id, name), type) }
+        for ((feature, fields) in perProfile) {
+            fields.forEach { (name, type) -> put(wire(feature, 1, name), type) }
         }
+    }
+
+    // Match any positive profile ID against a single template for that field.
+    private fun fieldType(key: String): String? {
+        val prefix = "$PREFIX" + "p"
+        if (!key.startsWith(prefix)) return types[key]
+        val end = key.indexOf('_', prefix.length)
+        if (end < 0) return null
+        val raw = key.substring(prefix.length, end)
+        val id = raw.toIntOrNull() ?: return null
+        if (id < 1 || id.toString() != raw) return null
+        return types[prefix + "1" + key.substring(end)]
     }
 
     // The registered fields are all scalar. An empty string set can round-trip on older clients and
@@ -203,7 +215,7 @@ internal object TvSettingsFields {
 
     fun validate(data: JSONObject) {
         data.keys().forEach { key ->
-            val type = types[key] ?: return@forEach
+            val type = fieldType(key) ?: return@forEach
             val entry = data.getJSONObject(key)
             if (isReset(entry)) return@forEach
             val value = entry.get("v")
@@ -229,7 +241,7 @@ internal object TvSettingsFields {
     )
 
     fun isBootstrapChoice(key: String, entry: JSONObject): Boolean {
-        if (key !in types || isReset(entry)) return false
+        if (fieldType(key) == null || isReset(entry)) return false
         return !key.contains("_player_settings.") || entry.opt("v") != seededPlayerDefaults[key.substringAfterLast('.')]
     }
 }

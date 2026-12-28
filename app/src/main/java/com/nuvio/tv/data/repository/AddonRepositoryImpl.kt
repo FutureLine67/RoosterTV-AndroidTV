@@ -297,6 +297,7 @@ class AddonRepositoryImpl(
 
     override suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon> {
         val cleanBaseUrl = canonicalizeUrl(baseUrl)
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled && cleanBaseUrl !in preferences.getDefaultAddons()) return NetworkResult.Error("Custom add-ons are unavailable in this edition.")
         val queryStart = cleanBaseUrl.indexOf('?')
         val basePath = if (queryStart >= 0) cleanBaseUrl.substring(0, queryStart).trimEnd('/') else cleanBaseUrl
         val baseQuery = if (queryStart >= 0) cleanBaseUrl.substring(queryStart) else ""
@@ -319,12 +320,14 @@ class AddonRepositoryImpl(
     }
 
     override suspend fun addAddon(url: String) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         val cleanUrl = canonicalizeUrl(url)
         if (!preferences.addAddon(cleanUrl)) return
         triggerRemoteSync()
     }
 
     override suspend fun removeAddon(url: String) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         val cleanUrl = canonicalizeUrl(url)
         if (!preferences.removeAddon(cleanUrl)) return
         if (removeCachedManifest(cleanUrl)) {
@@ -335,11 +338,13 @@ class AddonRepositoryImpl(
     }
 
     override suspend fun setAddonOrder(urls: List<String>) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         if (!preferences.setAddonOrder(urls)) return
         triggerRemoteSync()
     }
 
     override suspend fun setAddonEnabled(url: String, enabled: Boolean) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         val cleanUrl = canonicalizeUrl(url)
         if (!preferences.setAddonEnabled(cleanUrl, enabled)) return
         if (enabled && getCachedManifest(cleanUrl) == null) {
@@ -352,6 +357,7 @@ class AddonRepositoryImpl(
         remoteUrls: List<String>,
         removeMissingLocal: Boolean = true
     ) {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return
         val normalizedRemote = remoteUrls
             .map { canonicalizeUrl(it) }
             .filter { it.isNotBlank() }

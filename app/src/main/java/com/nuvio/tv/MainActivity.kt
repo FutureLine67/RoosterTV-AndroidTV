@@ -52,6 +52,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -1190,6 +1191,10 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                 }
                             }
                             is AppDeepLink.AddonInstall -> {
+                                if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) {
+                                    pendingDeepLinkUrl.value = null
+                                    return@LaunchedEffect
+                                }
                                 navController.navigate(Screen.AddonManager.route) {
                                     launchSingleTop = true
                                 }
@@ -1309,6 +1314,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             // first, like every other page), even while its catalog is being
                             // checked or updated; only its menu entry depends on having content.
                             add(Screen.OnDemand.route)
+                            add(Screen.Local.route)
                             add(Screen.Sports.route)
                             add(Screen.Calendar.route)
                             add(Screen.DownloadsPage.route)
@@ -1377,6 +1383,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                 val line = sideMenuLine && !lineDone && id in pages.LIVE_FAMILY && isNotEmpty()
                                 if (id in pages.LIVE_FAMILY) lineDone = true
                                 add(if (line) item.copy(sectionStart = true) else item)
+                                if (id == pages.LIVE_TV) add(DrawerItem(route = Screen.Local.route, label = "Local", icon = Icons.Default.LocationOn))
                             }
                             add(
                                 DrawerItem(
@@ -1598,6 +1605,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }
         }
 
+        if (savedInstanceState == null && intent?.data == null && profileManager.startupSplashEnabled.value) showRoosterOpening()
         jankStats = JankStats.createAndTrack(window) { frameData ->
             // Counted per screen for the start-up report (Live TV says guide or full screen).
             // It used to write every slow frame to the system log, which cost a little on each

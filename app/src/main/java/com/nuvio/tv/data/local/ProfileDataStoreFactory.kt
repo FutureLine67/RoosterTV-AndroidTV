@@ -139,6 +139,8 @@ class ProfileDataStoreFactory @Inject constructor(
         }
     }
 
+    fun deletedIdsSnapshot(): Set<Int> = deletedProfileIds.toSet()
+
     fun isProfileDeleted(profileId: Int): Boolean = profileId in deletedProfileIds
 
     fun markProfileCreated(profileId: Int) {

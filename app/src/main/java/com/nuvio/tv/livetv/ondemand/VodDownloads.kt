@@ -782,7 +782,7 @@ class VodDownloads @Inject constructor(
                 checkRunning()
             }.use { response ->
                 if (response.code != 200) throw VodDownloadError(R.string.iptv_od_err_http, response.code)
-                val body = response.body
+                val body = response.body ?: throw VodDownloadError(R.string.iptv_od_err_http, response.code)
                 val total = body.contentLength()
                 val mime = response.header("Content-Type").orEmpty()
                 if (vodIsManifest(response.request.url.encodedPath, mime)) throw VodDownloadError(R.string.iptv_od_err_direct_only)
