@@ -1,6 +1,8 @@
 package com.nuvio.tv.core.di
 
+import android.content.Context
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.auth.RoosterSessionMigration
 import com.nuvio.tv.core.auth.TransientAuthRefreshException
 import com.nuvio.tv.core.auth.shouldRetryAuthRefreshResponse
 import com.nuvio.tv.core.network.BackendRateLimitCoordinator
@@ -15,6 +17,7 @@ import com.nuvio.tv.domain.model.ServerConfiguration
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.annotations.SupabaseInternal
@@ -55,8 +58,10 @@ object SupabaseModule {
     @Singleton
     @OptIn(SupabaseInternal::class)
     fun provideSupabaseClient(
+        @ApplicationContext context: Context,
         serverConfiguration: ServerConfiguration
     ): SupabaseClient = runBlocking(Dispatchers.IO) {
+        migrateSession(context, serverConfiguration)
         val userAgent = "RoosterTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
         val rateLimitCoordinator = BackendRateLimitCoordinator()
         lateinit var client: SupabaseClient
@@ -129,6 +134,26 @@ object SupabaseModule {
         client
     }
 
+
+    // NoArgKt.Settings() uses the package's private default preferences. Complete the
+    // migration on the IO dispatcher before Auth can auto-load or write its session.
+    private fun migrateSession(context: Context, server: ServerConfiguration) {
+        val prefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+        val key = RoosterSessionMigration.LEGACY
+        val current = RoosterSessionMigration.CURRENT
+        val raw = try {
+            prefs.getString(key, null) ?: return
+        } catch (_: ClassCastException) {
+            return
+        }
+        val action = RoosterSessionMigration.decide(server.backendUrl, server.isCustom, raw, prefs.contains(current))
+        if (action == RoosterSessionMigration.Action.KEEP) return
+
+        // A single SharedPreferences transaction keeps the original on disk if saving fails.
+        val edit = prefs.edit()
+        if (action == RoosterSessionMigration.Action.MOVE) edit.putString(current, raw)
+        edit.remove(key).commit()
+    }
 
     @Provides
     @Singleton

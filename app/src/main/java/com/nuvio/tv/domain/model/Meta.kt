@@ -32,6 +32,7 @@ data class Meta(
     val language: String?,
     val links: List<MetaLink>,
     val trailerYtIds: List<String> = emptyList(),
+    val trailerUrls: List<String> = emptyList(),
     val imdbId: String? = null,
     val slug: String? = null,
     val released: String? = null,
@@ -46,7 +47,8 @@ data class Meta(
     val hasLogo: Boolean? = null,
     val hasLinks: Boolean? = null,
     val hasVideos: Boolean? = null,
-    val seasonPosters: Map<Int, String> = emptyMap()
+    val seasonPosters: Map<Int, String> = emptyMap(),
+    val tmdbId: Int? = null,
 ) {
     val apiType: String
         get() = type.toApiString(rawType)
@@ -71,7 +73,7 @@ fun Meta.isWatchedAsOneItem(): Boolean =
     apiType.equals("movie", ignoreCase = true) || (!isSeriesLikeType(apiType) && videos.isEmpty())
 
 fun Meta.isSeriesWithWatchableEpisodes(): Boolean =
-    (apiType.equals("series", ignoreCase = true) || apiType.equals("tv", ignoreCase = true)) &&
+    isSeriesLikeType(apiType) &&
         watchableEpisodes().isNotEmpty()
 
 fun List<Video>.watchableEpisodes(): List<Video> {
@@ -241,8 +243,13 @@ data class MetaTrailer(
     val type: String? = null,
     val name: String? = null,
     val ytId: String? = null,
-    val lang: String? = null
-)
+    val lang: String? = null,
+    val url: String? = null,
+    val thumbnail: String? = null
+) {
+    val playbackKey: String?
+        get() = ytId?.trim()?.takeIf(String::isNotBlank) ?: url?.trim()?.takeIf(String::isNotBlank)
+}
 
 @Immutable
 data class MetaReleaseDateCountry(

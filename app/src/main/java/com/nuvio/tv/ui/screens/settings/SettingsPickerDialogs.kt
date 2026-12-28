@@ -84,15 +84,15 @@ internal fun LanguageSelectionDialog(
     }
     val originalHint = stringResource(R.string.audio_lang_original_hint)
     val languageOptions: List<SettingsPickerOption<String?>> = buildList {
-        if (showNoneOption) {
-            add(SettingsPickerOption(null, stringResource(R.string.action_none)))
-        }
         extraOptions.forEach { (code, name) ->
             add(SettingsPickerOption(
                 code, name,
                 description = if (code == AudioLanguageOption.ORIGINAL) originalHint else null,
                 trailing = if (code == AudioLanguageOption.ORIGINAL) null else code.uppercase()
             ))
+        }
+        if (showNoneOption) {
+            add(SettingsPickerOption(null, stringResource(R.string.action_none)))
         }
         sortedLanguages.forEach { language ->
             add(SettingsPickerOption(language.code, language.displayName, trailing = language.code.uppercase()))

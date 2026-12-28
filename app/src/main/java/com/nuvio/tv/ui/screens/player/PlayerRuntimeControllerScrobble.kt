@@ -37,9 +37,10 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
     clearPendingEngineSwitchTrackPreference()
     playbackPreparationJob?.cancel()
 
-    // Fire-and-forget: warm the Trakt episode mapping in the background.
+    // Fire-and-forget: warm the Trakt episode mapping in the background unless this is an
+    // isolated guest Connect session (never touch host tracker state for guests).
     traktMappingJob?.cancel()
-    traktMappingJob = scope.launch {
+    traktMappingJob = if (connectManagedPlayback && connectGuestPlayback) null else scope.launch {
         warmTraktEpisodeMappingForCurrentPlayback()
     }
 
@@ -111,6 +112,11 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
         } else if (partyPositionMs != null) {
             pendingResumeProgress = null
             _uiState.update { it.copy(pendingSeekPosition = partyPositionMs) }
+        } else if (navigationArgs.connectStartPositionMs != null) {
+            pendingResumeProgress = null
+            _uiState.update {
+                it.copy(pendingSeekPosition = navigationArgs.connectStartPositionMs.takeIf { position -> position > 0L })
+            }
         } else if (loadSavedProgress) {
             recordLoadingDiagnosticEvent(
                 phase = "loading_saved_progress",

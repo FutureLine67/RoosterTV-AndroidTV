@@ -44,7 +44,14 @@ internal data class PlayerNavigationArgs(
     /** The source was picked by auto source selection (or reused from the link cache). */
     val autoPlayNav: Boolean = false,
     val streamType: String? = null,
-    val clearKeys: String? = null
+    val clearKeys: String? = null,
+    val connectSessionId: String? = null,
+    val connectItemId: String? = null,
+    val connectGuest: Boolean = false,
+    val connectManaged: Boolean = false,
+    val connectStartPositionMs: Long? = null,
+    val connectLoadSavedProgress: Boolean = false,
+    val connectNextRef: String? = null
 ) {
     val torrentTrackers: List<String>
         get() {
@@ -111,7 +118,14 @@ internal data class PlayerNavigationArgs(
                 autoPlayNav = savedStateHandle.get<String>("autoPlayNav")?.toBooleanStrictOrNull() == true,
                 streamType = decodedOrNull("streamType"),
                 // Re-normalized: the route is restored from saved state.
-                clearKeys = decodedOrNull("clearKeys").toStreamClearKeys()
+                clearKeys = decodedOrNull("clearKeys").toStreamClearKeys(),
+                connectSessionId = savedStateHandle.get<String>("connectSessionId")?.takeIf { it.isNotEmpty() },
+                connectItemId = savedStateHandle.get<String>("connectItemId")?.takeIf { it.isNotEmpty() },
+                connectGuest = savedStateHandle.get<String>("connectGuest")?.toBooleanStrictOrNull() == true,
+                connectManaged = savedStateHandle.get<String>("connectManaged")?.toBooleanStrictOrNull() == true,
+                connectStartPositionMs = savedStateHandle.get<String>("connectStartPositionMs")?.toLongOrNull(),
+                connectLoadSavedProgress = savedStateHandle.get<String>("connectLoadSavedProgress")?.toBooleanStrictOrNull() == true,
+                connectNextRef = savedStateHandle.get<String>("connectNextRef")?.takeIf { it.isNotEmpty() }
             )
         }
     }

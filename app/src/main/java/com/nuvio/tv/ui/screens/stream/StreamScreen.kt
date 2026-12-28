@@ -508,6 +508,7 @@ fun StreamScreen(
                     isLoading = uiState.isLoading,
                     resumeText = resumeText,
                     error = uiState.error,
+                    sourceNotice = uiState.sourceNotice,
                     streams = uiState.filteredStreams,
                     availableAddons = uiState.availableAddons,
                     sourceChips = uiState.sourceChips,
@@ -827,6 +828,7 @@ private fun RightStreamSection(
     isLoading: Boolean,
     resumeText: String?,
     error: String?,
+    sourceNotice: Int? = null,
     streams: List<Stream>,
     availableAddons: List<String>,
     sourceChips: List<SourceChipItem>,
@@ -1022,6 +1024,15 @@ private fun RightStreamSection(
                     }
                 }
 
+                if (sourceNotice != null) {
+                    Text(
+                        text = stringResource(sourceNotice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.extendedColors.textSecondary,
+                        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xs, vertical = NuvioTheme.spacing.xs)
+                    )
+                }
+
                 // Streams / loading / error / empty
                 Box(
                     modifier = Modifier
@@ -1094,12 +1105,7 @@ private fun ErrorState(
         verticalArrangement = Arrangement.Center,
         modifier = Modifier.padding(NuvioTheme.spacing.xxl)
     ) {
-        Icon(
-            imageVector = Icons.Default.Warning,
-            contentDescription = null,
-            modifier = Modifier.size(NuvioTheme.spacing.xxxl),
-            tint = NuvioTheme.colors.Error
-        )
+        com.nuvio.tv.ui.components.RoosterState(message)
 
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 

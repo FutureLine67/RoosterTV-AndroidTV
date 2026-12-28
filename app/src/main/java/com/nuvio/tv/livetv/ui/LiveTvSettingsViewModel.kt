@@ -132,6 +132,14 @@ class LiveTvSettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.updateSettings(transform) }
     }
 
+    /** Picking a channel sort: Favorites and your own groups follow it again, even if you'd arranged them by hand. */
+    fun setChannelSort(sort: com.nuvio.tv.livetv.model.ChannelSort) {
+        viewModelScope.launch {
+            prefs.updateSettings { it.copy(channelSort = sort) }
+            prefs.clearOwnOrder()
+        }
+    }
+
     /** "Hide Stray Entries": the channel list is made again once the switch is saved. */
     fun toggleHideStrayEntries() {
         viewModelScope.launch {
@@ -148,17 +156,27 @@ class LiveTvSettingsViewModel @Inject constructor(
         }
     }
 
+    private fun saveSource(block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            com.nuvio.tv.livetv.record.LiveTvNotice.show("Could not save IPTV source. Check available storage and retry.")
+        }
+    }
+
     fun addPlaylist(name: String, url: String, userAgent: String, epgUrl: String = "", importVod: Boolean = true) =
-        viewModelScope.launch { repository.addPlaylist(name, url, userAgent, epgUrl, importVod) }
+        saveSource { repository.addPlaylist(name, url, userAgent, epgUrl, importVod) }
 
     fun addXtream(name: String, server: String, user: String, pass: String, importVod: Boolean = true, importLive: Boolean = true, epgUrl: String = "") =
-        viewModelScope.launch {
+        saveSource {
             repository.addXtream(name, server, user, pass, importVod, importLive, epgUrl)
             onDemand.refreshSoon()
         }
 
     fun addStalker(name: String, config: com.nuvio.stalker.StalkerConfig, importVod: Boolean = true, importLive: Boolean = true, useEmbeddedEpg: Boolean = true, epgUrl: String = "") =
-        viewModelScope.launch {
+        saveSource {
             repository.addStalker(name, config, importVod, importLive, useEmbeddedEpg, epgUrl)
             onDemand.refreshSoon()
         }

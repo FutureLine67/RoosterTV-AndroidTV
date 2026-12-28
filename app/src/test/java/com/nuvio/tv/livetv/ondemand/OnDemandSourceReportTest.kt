@@ -38,6 +38,15 @@ class OnDemandSourceReportTest {
         assertEquals(emptyList<String>(), notes)
     }
 
+    @Test fun `a playable copy appears before the add-on search finishes`() = runTest {
+        val notes = mutableListOf<String>()
+        val result = OnDemandStreams.combineResults(
+            flowOf(NetworkResult.Loading), flowOf(listOf(copy) to "LAST"), notes::add
+        ).single()
+        assertEquals(NetworkResult.Success(listOf(onDemand)), result)
+        assertEquals(emptyList<String>(), notes)
+    }
+
     @Test fun `labels distinguish episodes without printing an arbitrary content type`() {
         assertEquals("S2E5", SourceLookupReport.label("series", 2, 5))
         assertEquals("movie", SourceLookupReport.label("MOVIE", null, null))

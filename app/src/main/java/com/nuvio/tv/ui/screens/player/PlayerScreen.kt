@@ -227,6 +227,7 @@ fun PlayerScreen(
     onOpenPartyMedia: (PartyMedia) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val connectUpNextOffer by com.nuvio.tv.connect.ConnectPlaybackBridge.upNext.collectAsState()
     // Live TV fork: seek thumbnails (off unless turned on in Settings > Playback).
     PlayerSeekThumbsHook(viewModel)
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
@@ -480,6 +481,7 @@ fun PlayerScreen(
             RemoteAction.AUDIO -> { viewModel.onEvent(PlayerEvent.OnShowAudioOverlay); true }
             RemoteAction.SUBTITLES -> { viewModel.onEvent(PlayerEvent.OnShowSubtitleOverlay); true }
             RemoteAction.RETURN -> { handleBackPress(); true }
+            RemoteAction.STOP_PLAYBACK -> { exitPlayer(); true }
             RemoteAction.NONE -> true
             else -> false
         }
@@ -953,8 +955,7 @@ fun PlayerScreen(
                             }
                             KeyEvent.KEYCODE_MEDIA_PLAY -> viewModel.setRemotePaused(false)
                             KeyEvent.KEYCODE_MEDIA_PAUSE -> viewModel.setRemotePaused(true)
-                            KeyEvent.KEYCODE_MEDIA_STOP -> {
-                            }
+                            KeyEvent.KEYCODE_MEDIA_STOP -> exitPlayer()
                             else -> {
                                 viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay)
                             }
@@ -1037,7 +1038,8 @@ fun PlayerScreen(
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_STOP -> {
-                            viewModel.onEvent(PlayerEvent.OnPlayPause)
+                            // The remote's Stop button stops playback.
+                            exitPlayer()
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_NEXT,
@@ -1427,6 +1429,16 @@ fun PlayerScreen(
             )
         }
 
+        val activeConnectOffer = connectUpNextOffer
+        if (activeConnectOffer != null && uiState.error == null && !postPlayRecommendationState.isVisible) {
+            ConnectUpNextOverlay(
+                offer = activeConnectOffer,
+                onPlayNext = viewModel::advanceConnectNext,
+                onKeepWatching = viewModel::dismissConnectNextOffer,
+                modifier = Modifier.zIndex(2.55f)
+            )
+        }
+
         LoadingOverlay(
             visible = (uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay) &&
                 uiState.error == null && !postPlayRecommendationState.isVisible,
@@ -1540,6 +1552,8 @@ fun PlayerScreen(
         if (uiState.error != null) {
             ErrorOverlay(
                 message = uiState.error!!,
+                showPlayWithoutAudioAction = uiState.canPlayWithoutAudio,
+                onPlayWithoutAudio = { viewModel.onEvent(PlayerEvent.OnPlayWithoutAudio) },
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&
                     uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,
                 onSwitchToMpv = { viewModel.onEvent(PlayerEvent.OnSwitchToMpvPlayer) },
@@ -2166,7 +2180,8 @@ fun PlayerScreen(
         // Audio track dialog
         AudioSelectionOverlay(
             visible = uiState.showAudioOverlay,
-            tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks },
+            tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks }
+                .sortedByDescending { DevicePlaybackLanguage.matches(it.language) },
             selectedIndex = uiState.serverAudioTracks.firstOrNull { it.isSelected }?.index ?: uiState.selectedAudioTrackIndex,
             audioDelayMs = uiState.audioDelayMs,
             audioAmplificationDb = uiState.audioAmplificationDb,
@@ -4255,6 +4270,8 @@ private fun LoadingIssueReportAction(
 @Composable
 private fun ErrorOverlay(
     message: String,
+    showPlayWithoutAudioAction: Boolean = false,
+    onPlayWithoutAudio: (() -> Unit)? = null,
     showSwitchToMpvAction: Boolean = false,
     onSwitchToMpv: (() -> Unit)? = null,
     showReportAction: Boolean,
@@ -4267,16 +4284,25 @@ private fun ErrorOverlay(
     val exitFocusRequester = remember { FocusRequester() }
     val reportFocusRequester = remember { FocusRequester() }
     val mpvFocusRequester = remember { FocusRequester() }
+    val playWithoutAudioFocusRequester = remember { FocusRequester() }
     val onSwitchMpvAction = onSwitchToMpv.takeIf { showSwitchToMpvAction }
-    val targetFocusRequester = if (onSwitchMpvAction != null) mpvFocusRequester else exitFocusRequester
+    val onPlayWithoutAudioAction = onPlayWithoutAudio.takeIf { showPlayWithoutAudioAction }
+    val targetFocusRequester = when {
+        onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+        onSwitchMpvAction != null -> mpvFocusRequester
+        else -> exitFocusRequester
+    }
 
-    var targetButtonPlaced by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
+    var targetButtonPlaced by remember(onSwitchMpvAction != null, onPlayWithoutAudioAction != null) {
+        mutableStateOf(false)
+    }
     var mpvFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
     var reportFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
+    var playWithoutAudioFocused by remember(onPlayWithoutAudioAction != null) { mutableStateOf(false) }
     var exitFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    val hasOverlayFocus = mpvFocused || reportFocused || exitFocused
+    val hasOverlayFocus = mpvFocused || reportFocused || playWithoutAudioFocused || exitFocused
 
-    LaunchedEffect(targetButtonPlaced, onSwitchMpvAction != null) {
+    LaunchedEffect(targetButtonPlaced, onSwitchMpvAction != null, onPlayWithoutAudioAction != null) {
         if (!targetButtonPlaced) return@LaunchedEffect
         val focused = targetFocusRequester.requestFocusAfterFrames(frames = 0)
         if (!focused) {
@@ -4308,6 +4334,7 @@ private fun ErrorOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
+            com.nuvio.tv.ui.components.RoosterState(message, playback = true)
             Text(
                 text = stringResource(R.string.player_error_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -4352,6 +4379,21 @@ private fun ErrorOverlay(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onPlayWithoutAudioAction != null) {
+                    PlayerOverlayButton(
+                        text = stringResource(R.string.player_play_without_audio),
+                        onClick = onPlayWithoutAudioAction,
+                        primary = onSwitchMpvAction == null,
+                        modifier = Modifier
+                            .focusRequester(playWithoutAudioFocusRequester)
+                            .onPlaced { targetButtonPlaced = true }
+                            .onFocusChanged { playWithoutAudioFocused = it.isFocused }
+                            .focusProperties {
+                                if (onSwitchMpvAction != null) start = mpvFocusRequester
+                                end = if (showReportAction) reportFocusRequester else exitFocusRequester
+                            }
+                    )
+                }
                 if (onSwitchMpvAction != null) {
                     PlayerOverlayButton(
                         text = stringResource(R.string.player_switch_to_mpv),
@@ -4362,7 +4404,11 @@ private fun ErrorOverlay(
                             .onPlaced { targetButtonPlaced = true }
                             .onFocusChanged { mpvFocused = it.isFocused }
                             .focusProperties {
-                                end = if (showReportAction) reportFocusRequester else exitFocusRequester
+                                end = when {
+                                    onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+                                    showReportAction -> reportFocusRequester
+                                    else -> exitFocusRequester
+                                }
                             }
                     )
                 }
@@ -4381,7 +4427,11 @@ private fun ErrorOverlay(
                             .focusRequester(reportFocusRequester)
                             .onFocusChanged { reportFocused = it.isFocused }
                             .focusProperties {
-                                if (onSwitchMpvAction != null) start = mpvFocusRequester
+                                start = when {
+                                    onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+                                    onSwitchMpvAction != null -> mpvFocusRequester
+                                    else -> FocusRequester.Default
+                                }
                                 end = exitFocusRequester
                             }
                     )
@@ -4393,16 +4443,17 @@ private fun ErrorOverlay(
                     modifier = Modifier
                         .focusRequester(exitFocusRequester)
                         .onPlaced {
-                            if (onSwitchMpvAction == null) targetButtonPlaced = true
+                            if (onSwitchMpvAction == null && onPlayWithoutAudioAction == null) {
+                                targetButtonPlaced = true
+                            }
                         }
                         .onFocusChanged { exitFocused = it.isFocused }
                         .focusProperties {
-                            start = if (showReportAction) {
-                                reportFocusRequester
-                            } else if (onSwitchMpvAction != null) {
-                                mpvFocusRequester
-                            } else {
-                                FocusRequester.Default
+                            start = when {
+                                showReportAction -> reportFocusRequester
+                                onPlayWithoutAudioAction != null -> playWithoutAudioFocusRequester
+                                onSwitchMpvAction != null -> mpvFocusRequester
+                                else -> FocusRequester.Default
                             }
                         }
                 )

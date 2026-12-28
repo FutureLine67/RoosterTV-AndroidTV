@@ -115,7 +115,7 @@ internal fun TablesPage(
     val leagueId = picked?.takeIf { id -> shown.any { it.id == id } } ?: shown.firstOrNull()?.id
     val table = leagueId?.let { tables[it] }
 
-    // The picked league first, then the others (to find out which have a table).
+    // Read a table when its league is selected.
     LaunchedEffect(leagueId) {
         val id = leagueId ?: return@LaunchedEffect
         val t = viewModel.repo.standings(id)
@@ -124,14 +124,6 @@ internal fun TablesPage(
             else none = none + id
         } else failed = failed - id
     }
-    LaunchedEffect(leagues) {
-        delay(400)
-        for (l in leagues) {
-            if (l.id == leagueId || tables[l.id] != null) continue
-            if (viewModel.repo.standings(l.id) == null && !viewModel.repo.mayHaveTable(l)) none = none + l.id
-        }
-    }
-
     // Division / Conference / League, and which conference (your team's, at first).
     var view by remember(leagueId) { mutableStateOf(StandingsView.DIVISION) }
     var conference by remember(leagueId) { mutableStateOf<String?>(null) }
@@ -269,7 +261,7 @@ internal fun TablesPage(
     }
 }
 
-/** A league's button above the table: its mark and name, outlined when it's the one showing. */
+/** A league's button above the table: its mark and name, filled with the theme colour when it's the one showing. */
 @Composable
 private fun LeagueButton(league: League, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -279,7 +271,7 @@ private fun LeagueButton(league: League, selected: Boolean, modifier: Modifier =
         modifier
             .height(SportsSpace.Control)
             .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.14f) else SportsLook.Card)
+            .background(if (selected) accent else SportsLook.Card)
             .border(if (focused) NuvioTheme.focusRing.border(1.5.dp) else androidx.compose.foundation.BorderStroke(1.5.dp, if (selected) accent else SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused && !selected) onClick() }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -288,7 +280,7 @@ private fun LeagueButton(league: League, selected: Boolean, modifier: Modifier =
     ) {
         LeagueMark(league, 22.dp)
         Spacer(Modifier.width(7.dp))
-        LiveText(league.name, color = Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
+        LiveText(league.name, color = if (selected) NuvioTheme.colors.OnSecondary else Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
     }
 }
 

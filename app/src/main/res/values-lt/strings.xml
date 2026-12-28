@@ -2429,8 +2429,8 @@
     <string name="official_server_description">Būsite atjungti nuo kito serverio, o programa bus paleista iš naujo naudojant oficialią paslaugą.</string>
     <string name="official_server_action">Naudoti oficialų serverį</string>
     <string name="custom_server_error_invalid_url">Įveskite galiojantį HTTP arba HTTPS vidinės sistemos URL.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc yra oficialus serveris ir jis jau pasirinktas.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc yra oficialus serveris. Uždarykite šį langą ir pasirinkite „Naudoti oficialų serverį“.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app yra oficialus serveris ir jis jau pasirinktas.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app yra oficialus serveris. Uždarykite šį langą ir pasirinkite „Naudoti oficialų serverį“.</string>
     <string name="custom_server_error_connection">Nepavyko pasiekti aptikimo adreso. Patikrinkite URL ir serverio pasiekiamumą.</string>
     <string name="custom_server_error_http">Aptikimo adresas grąžino HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Aptikimo dokumentas viršija leidžiamą dydį.</string>

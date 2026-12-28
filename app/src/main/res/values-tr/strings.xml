@@ -2333,8 +2333,8 @@
     <string name="official_server_description">Özel sunucudaki oturumunuz kapatılacak ve uygulama resmi hizmetle yeniden başlatılacaktır.</string>
     <string name="official_server_action">Resmi sunucuyu kullan</string>
     <string name="custom_server_error_invalid_url">Geçerli bir HTTP veya HTTPS Backend URL\'si girin.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc resmi sunucudur ve zaten seçilidir.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc resmi sunucudur. Bu iletişim kutusunu kapatıp geri dönmek için Resmi sunucuyu kullan seçeneğini belirleyin.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app resmi sunucudur ve zaten seçilidir.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app resmi sunucudur. Bu iletişim kutusunu kapatıp geri dönmek için Resmi sunucuyu kullan seçeneğini belirleyin.</string>
     <string name="custom_server_error_connection">Keşif uç noktasına ulaşılamadı. URL\'yi ve sunucu erişilebilirliğini kontrol edin.</string>
     <string name="custom_server_error_http">Keşif uç noktası HTTP %1$d döndürdü.</string>
     <string name="custom_server_error_response_too_large">Keşif belgesi izin verilenden daha büyük.</string>

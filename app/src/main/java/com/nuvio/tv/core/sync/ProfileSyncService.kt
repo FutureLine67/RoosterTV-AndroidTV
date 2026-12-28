@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sync
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.core.auth.AuthManager
@@ -62,9 +63,78 @@ class ProfileSyncService @Inject constructor(
         }
     }
 
-    suspend fun pushToRemote(): Result<Unit> = withContext(Dispatchers.IO) {
+    /**
+     * Adds a new profile. When signed in, the account has to accept it first: adding it on this TV
+     * before the account had it let the next refresh from the account remove it again as "deleted
+     * on another device" whenever sending it failed or a refresh came in first. Null when it
+     * couldn't be added (no free slot, or the account didn't accept it).
+     */
+    suspend fun createProfile(
+        name: String,
+        avatarColorHex: String,
+        usesPrimaryAddons: Boolean = false,
+        usesPrimaryPlugins: Boolean = false,
+        avatarId: String? = null
+    ): UserProfile? {
+        val profile = profileManager.newProfile(
+            name = name,
+            avatarColorHex = avatarColorHex,
+            usesPrimaryAddons = usesPrimaryAddons,
+            usesPrimaryPlugins = usesPrimaryPlugins,
+            avatarId = avatarId
+        ) ?: return null
+        if (authManager.isAuthenticated) {
+            val withNew = profileManager.profiles.value.filterNot { it.id == profile.id } + profile
+            if (pushToRemote(withNew).isFailure) return null
+        }
+        return profileManager.addProfile(profile)
+    }
+
+    internal val accountId get() = authManager.currentUserId
+
+    internal suspend fun uploadIcon(uri: android.net.Uri, id: Int): String = authManager.uploadProfileIcon(uri, id)
+
+    internal suspend fun saveActiveProfile(before: UserProfile, after: UserProfile, owner: String?) {
+        require(before.id == after.id && before.id == profileManager.activeProfileId.value)
+        check(owner == accountId)
+        if (owner == null) {
+            check(profileManager.updateProfile(after))
+            return
+        }
+        val picture = before.avatarUrl != after.avatarUrl || before.avatarId != after.avatarId
+        val background = before.profileBackgroundId != after.profileBackgroundId ||
+            before.profileBackgroundUrl != after.profileBackgroundUrl
+        val params = buildJsonObject {
+            put("p_profile_id", before.id)
+            if (after.name != before.name) put("p_name", after.name)
+            if (after.avatarColorHex != before.avatarColorHex) put("p_avatar_color_hex", after.avatarColorHex)
+            if (picture) {
+                put("p_avatar_id_provided", true)
+                put("p_avatar_url_provided", true)
+                put("p_avatar_id", after.avatarId)
+                put("p_avatar_url", after.avatarUrl)
+            }
+            if (background) {
+                put("p_profile_background_id_provided", true)
+                put("p_profile_background_url_provided", true)
+                put("p_profile_background_id", after.profileBackgroundId)
+                put("p_profile_background_url", after.profileBackgroundUrl)
+            }
+        }
+        withJwtRefreshRetry {
+            check(owner == accountId)
+            postgrest.rpc("sync_patch_profile", params)
+        }
+        check(owner == accountId)
+        val saved = pullFromRemote(force = true).getOrThrow().first { it.id == before.id }
+        if (picture) check(saved.avatarId == after.avatarId && saved.avatarUrl == after.avatarUrl)
+        if (after.name != before.name) check(saved.name == after.name)
+    }
+
+    suspend fun pushToRemote(): Result<Unit> = pushToRemote(profileManager.profiles.value)
+
+    private suspend fun pushToRemote(profiles: List<UserProfile>): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val profiles = profileManager.profiles.value
 
             val params = buildJsonObject {
                 put("p_client_max_profiles", ProfileManager.MAX_PROFILES)
@@ -141,9 +211,9 @@ class ProfileSyncService @Inject constructor(
                         usesPrimaryAddons = entry.usesPrimaryAddons,
                         usesPrimaryPlugins = entry.usesPrimaryPlugins,
                         avatarId = entry.avatarId,
-                        avatarUrl = entry.avatarUrl,
+                        avatarUrl = RoosterEndpoints.profileImage(entry.avatarUrl),
                         profileBackgroundId = entry.profileBackgroundId,
-                        profileBackgroundUrl = entry.profileBackgroundUrl
+                        profileBackgroundUrl = RoosterEndpoints.profileImage(entry.profileBackgroundUrl)
                     )
                 }
 

@@ -1860,8 +1860,8 @@
     <string name="official_server_description">Do të dilni nga serveri i personalizuar dhe aplikacioni do të riniset me shërbimin zyrtar.</string>
     <string name="official_server_action">Përdor serverin zyrtar</string>
     <string name="custom_server_error_invalid_url">Shkruaj një URL Backend-i HTTP ose HTTPS të vlefshme.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc është serveri zyrtar dhe është tashmë i zgjedhur.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc është serveri zyrtar. Mbyll këtë dialog dhe zgjidh Përdor serverin zyrtar për t’u kthyer.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app është serveri zyrtar dhe është tashmë i zgjedhur.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app është serveri zyrtar. Mbyll këtë dialog dhe zgjidh Përdor serverin zyrtar për t’u kthyer.</string>
     <string name="custom_server_error_connection">Nuk mund të arrihej endpoint-i i zbulimit. Kontrollo URL-në dhe disponueshmërinë e serverit.</string>
     <string name="custom_server_error_http">Endpoint-i i zbulimit ktheu HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Dokumenti i zbulimit është më i madh se sa lejohet.</string>

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -91,7 +92,7 @@ import java.util.Locale
 import com.nuvio.tv.core.util.firstGraphemeOrNull
 
 private val SUPPORT_URL: String
-    get() = BuildConfig.SUPPORT_URL
+    get() = RoosterEndpoints.support(BuildConfig.SUPPORT_URL, api = false)
         .takeIf { it.isNotBlank() }
         ?: error("SUPPORT_URL is missing. Set it in local.properties or local.dev.properties.")
         .removeSuffix("/")

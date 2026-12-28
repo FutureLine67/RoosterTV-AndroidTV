@@ -489,6 +489,7 @@ fun LibraryScreen(
                         title = title,
                         subtitle = subtitle,
                         icon = Icons.Default.BookmarkBorder,
+                        expression = R.drawable.rooster_sad,
                         modifier = Modifier.padding(vertical = NuvioTheme.spacing.xl),
                         height = Dp.Unspecified
                     )
@@ -505,6 +506,7 @@ fun LibraryScreen(
                     item = previewForLongPress,
                     posterCardStyle = posterCardStyle,
                     isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
+                    isInLibrary = false,
                     focusRequester = posterFocusRequesters[focusKey],
                     showLabel = true,
                     onFocused = {
@@ -585,6 +587,7 @@ fun LibraryScreen(
                         title = stringResource(R.string.cloud_library_disabled_title),
                         subtitle = stringResource(R.string.cloud_library_disabled_message),
                         icon = Icons.Default.BookmarkBorder,
+                        expression = R.drawable.rooster_sad,
                         height = 260.dp
                     )
                 }
@@ -594,6 +597,7 @@ fun LibraryScreen(
                         title = stringResource(R.string.cloud_library_connect_title),
                         subtitle = stringResource(R.string.cloud_library_connect_message),
                         icon = Icons.Default.BookmarkBorder,
+                        expression = R.drawable.rooster_sad,
                         height = 260.dp
                     )
                 }
@@ -603,6 +607,7 @@ fun LibraryScreen(
                         title = stringResource(R.string.cloud_library_empty_title),
                         subtitle = stringResource(R.string.cloud_library_empty_message),
                         icon = Icons.Default.BookmarkBorder,
+                        expression = R.drawable.rooster_sad,
                         height = 260.dp
                     )
                 }

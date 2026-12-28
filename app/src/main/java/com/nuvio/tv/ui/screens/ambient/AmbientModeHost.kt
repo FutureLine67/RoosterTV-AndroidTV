@@ -7,6 +7,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -34,7 +38,6 @@ fun AmbientModeHost(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isShowing by controller.isShowing.collectAsStateWithLifecycle()
-    val slides by viewModel.slides.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val active = settings.enabled && allowed && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val timeoutMs = settings.timeoutMinutes * 60_000L
@@ -58,15 +61,6 @@ fun AmbientModeHost(
             (localView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
                 ?.hideSoftInputFromWindow(localView.windowToken, 0)
             onShown()
-            viewModel.onShown()
-        }
-    }
-
-    if (isShowing) {
-        val view = LocalView.current
-        DisposableEffect(view) {
-            view.keepScreenOn = true
-            onDispose { view.keepScreenOn = false }
         }
     }
 
@@ -75,11 +69,17 @@ fun AmbientModeHost(
         enter = fadeIn(tween(900)),
         exit = fadeOut(tween(400))
     ) {
-        AmbientSlideshow(
-            slides = slides,
+        Box(
+            contentAlignment = androidx.compose.ui.Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color(0xEC292929))
                 .pointerInput(Unit) { detectTapGestures { controller.dismiss() } }
-        )
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.nuvio.tv.R.drawable.app_logo_mark),
+                contentDescription = null, modifier = Modifier.size(110.dp), alpha = 0.15f
+            )
+        }
     }
 }

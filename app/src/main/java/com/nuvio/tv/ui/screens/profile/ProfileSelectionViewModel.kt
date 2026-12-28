@@ -205,13 +205,12 @@ class ProfileSelectionViewModel @Inject constructor(
         viewModelScope.launch {
             _isCreating.value = true
             val result = try {
-                val profile = profileManager.createProfile(
+                val profile = profileSyncService.createProfile(
                     name = name,
                     avatarColorHex = avatarColorHex,
                     avatarId = avatarId
                 )
                 if (profile != null) {
-                    profileSyncService.pushToRemote()
                     copyFromProfileId?.let { sourceProfileId ->
                         copyLiveTvChoices(sourceProfileId, profile.id, keepMatched)
                     }
@@ -276,6 +275,36 @@ class ProfileSelectionViewModel @Inject constructor(
             throw error
         } catch (error: Exception) {
             Log.e("ProfileSelectionVM", "Failed to copy Live TV choices", error)
+        }
+    }
+
+    internal val accountId get() = profileSyncService.accountId
+
+    internal fun changeActiveProfile(
+        before: UserProfile, after: UserProfile, owner: String?,
+        uri: android.net.Uri? = null, refreshOnly: Boolean = false, done: (Boolean) -> Unit
+    ) {
+        if (_isSaving.value) return
+        viewModelScope.launch {
+            _isSaving.value = true
+            try {
+                check(owner == accountId)
+                if (refreshOnly) {
+                    profileSyncService.pullFromRemote(force = true).getOrThrow()
+                } else {
+                    val next = if (uri == null) after else after.copy(
+                        avatarId = null, avatarUrl = profileSyncService.uploadIcon(uri, before.id)
+                    )
+                    profileSyncService.saveActiveProfile(before, next, owner)
+                }
+                done(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                done(false)
+            } finally {
+                _isSaving.value = false
+            }
         }
     }
 

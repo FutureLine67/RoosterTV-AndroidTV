@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.local
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.content.Context
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.domain.model.ServerCapabilities
@@ -20,6 +21,7 @@ class ServerConfigurationStore @Inject constructor(
         val publishableKey = preferences.getString(KEY_PUBLISHABLE_KEY, null)?.trim().orEmpty()
         val emailPasswordAuth = preferences.getBoolean(KEY_EMAIL_PASSWORD_AUTH, false)
         val tvLogin = preferences.getBoolean(KEY_TV_LOGIN, false)
+        if (RoosterEndpoints.isOfficialApi(RoosterEndpoints.backend(backendUrl))) return officialConfiguration()
         if (backendUrl.isBlank() || publishableKey.isBlank() || (!emailPasswordAuth && !tvLogin)) {
             return officialConfiguration()
         }
@@ -59,8 +61,10 @@ class ServerConfigurationStore @Inject constructor(
             .clear()
             .commit()
 
-    private fun officialConfiguration() = ServerConfiguration(
-        backendUrl = BuildConfig.SUPABASE_URL.trimEnd('/'),
+    private fun officialConfiguration(
+        backend: String = RoosterEndpoints.backend(BuildConfig.SUPABASE_URL)
+    ) = ServerConfiguration(
+        backendUrl = backend,
         publishableKey = BuildConfig.SUPABASE_ANON_KEY,
         capabilities = ServerCapabilities(
             emailPasswordAuth = true,
@@ -68,14 +72,15 @@ class ServerConfigurationStore @Inject constructor(
             watchParty = true
         ),
         isCustom = false,
-        fallbackBackendUrl = BuildConfig.SUPABASE_FALLBACK_URL.trim().trimEnd('/').takeIf { it.isNotBlank() },
-        tvLoginWebBaseUrl = BuildConfig.TV_LOGIN_WEB_BASE_URL,
-        deviceLoginWebBaseUrl = BuildConfig.DEVICE_LOGIN_WEB_BASE_URL,
+        fallbackBackendUrl = RoosterEndpoints.backend(BuildConfig.SUPABASE_FALLBACK_URL)
+            .takeIf { it.isNotBlank() && it != backend },
+        tvLoginWebBaseUrl = if (RoosterEndpoints.isOfficialApi(backend)) RoosterEndpoints.LINK else BuildConfig.TV_LOGIN_WEB_BASE_URL,
+        deviceLoginWebBaseUrl = if (RoosterEndpoints.isOfficialApi(backend)) RoosterEndpoints.LINK else BuildConfig.DEVICE_LOGIN_WEB_BASE_URL,
         // Live TV fork: builds made without an avatar address (ours) left every profile picture
         // blank, since the catalog only gives each picture's path. The avatars live on the same
         // server as the accounts, so use that, as custom servers already do.
-        avatarPublicBaseUrl = BuildConfig.AVATAR_PUBLIC_BASE_URL.trimEnd('/').takeIf { it.isNotBlank() }
-            ?: BuildConfig.SUPABASE_URL.trim().trimEnd('/').takeIf { it.isNotBlank() }
+        avatarPublicBaseUrl = RoosterEndpoints.profileImage(BuildConfig.AVATAR_PUBLIC_BASE_URL.trimEnd('/'))?.takeIf { it.isNotBlank() }
+            ?: backend.takeIf { it.isNotBlank() }
                 ?.let { "$it/storage/v1/object/public/avatars" }
     )
 

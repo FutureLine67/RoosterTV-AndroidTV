@@ -90,7 +90,8 @@ internal fun PlayerRuntimeController.startInitialPlaybackIfNeeded() {
     preparePlaybackBeforeStart(
         url = currentStreamUrl,
         headers = currentHeaders,
-        loadSavedProgress = !navigationArgs.startFromBeginning
+        loadSavedProgress = !navigationArgs.startFromBeginning &&
+            (!navigationArgs.connectManaged || navigationArgs.connectLoadSavedProgress)
     )
     recordDistinctPluginPlay(
         bingeGroup = navigationArgs.bingeGroup,

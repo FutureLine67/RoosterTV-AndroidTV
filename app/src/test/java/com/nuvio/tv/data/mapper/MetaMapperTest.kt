@@ -10,6 +10,14 @@ class MetaMapperTest {
     private val adapter = Moshi.Builder().build().adapter(MetaResponseDto::class.java)
 
     @Test
+    fun `Cinemeta TMDB IDs survive as numbers or strings`() {
+        for (id in listOf("103540", "\"103540\"")) {
+            val result = parse("""{"meta":{"id":"tt123","type":"series","name":"Series","moviedb_id":$id}}""")
+            assertEquals(103540, result.tmdbId)
+        }
+    }
+
+    @Test
     fun `localized addon certification takes priority`() {
         val result = parse(
             """
@@ -166,6 +174,72 @@ class MetaMapperTest {
         assertEquals(listOf("tt123", "tt123", null, null, null), result.videos.map { it.imdbId })
         assertEquals(listOf(2, 2, null, null, null), result.videos.map { it.imdbSeason })
         assertEquals(listOf(1, 2, null, null, null), result.videos.map { it.imdbEpisode })
+    }
+
+    @Test
+    fun `trailer streams keep direct urls next to youtube ids`() {
+        val result = parse(
+            """
+            {
+              "meta": {
+                "id": "tt1",
+                "type": "movie",
+                "name": "Movie",
+                "trailers": [{ "source": "aaaaaaaaaaa", "type": "Trailer" }],
+                "trailerStreams": [
+                  { "ytId": "aaaaaaaaaaa", "title": "Duplicate" },
+                  { "url": "https://cdn.example/trailer.mp4", "title": "Plex 1080p", "thumbnail": "https://cdn.example/thumb.jpg" },
+                  { "url": "https://cdn.example/trailer.mp4", "name": "Duplicate" },
+                  { "url": "magnet:?xt=urn:btih:abc" },
+                  { "ytId": "bbbbbbbbbbb", "name": "Teaser" }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), result.trailerYtIds)
+        assertEquals(listOf("https://cdn.example/trailer.mp4"), result.trailerUrls)
+        assertEquals(
+            listOf("https://cdn.example/trailer.mp4", "aaaaaaaaaaa", "bbbbbbbbbbb"),
+            result.trailers.map { it.playbackKey }
+        )
+        assertEquals("Plex 1080p", result.trailers[0].name)
+        assertEquals("https://cdn.example/thumb.jpg", result.trailers[0].thumbnail)
+        assertEquals("Duplicate", result.trailers[1].name)
+        assertEquals("Teaser", result.trailers[2].name)
+    }
+
+    @Test
+    fun `stream objects with direct urls are read from trailers too`() {
+        val result = parse(
+            """
+            {
+              "meta": {
+                "id": "tt1",
+                "type": "movie",
+                "name": "Movie",
+                "trailers": [
+                  { "source": "aaaaaaaaaaa", "type": "Trailer" },
+                  { "ytId": "bbbbbbbbbbb", "name": "Teaser" },
+                  { "url": "https://cdn.example/trailer.mp4", "title": "Plex 1080p", "thumbnail": "https://cdn.example/thumb.jpg" }
+                ],
+                "trailerStreams": [
+                  { "url": "https://cdn.example/trailer.mp4", "title": "Duplicate" }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), result.trailerYtIds)
+        assertEquals(listOf("https://cdn.example/trailer.mp4"), result.trailerUrls)
+        assertEquals(
+            listOf("https://cdn.example/trailer.mp4", "aaaaaaaaaaa", "bbbbbbbbbbb"),
+            result.trailers.map { it.playbackKey }
+        )
+        assertEquals("Plex 1080p", result.trailers[0].name)
+        assertEquals("https://cdn.example/thumb.jpg", result.trailers[0].thumbnail)
     }
 
     private fun parse(json: String) = requireNotNull(adapter.fromJson(json)?.meta).toDomain()

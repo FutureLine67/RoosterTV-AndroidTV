@@ -2032,10 +2032,11 @@ private fun buildSubtitleLanguageRailItems(
         secondaryPreferredLanguage = secondaryPreferredLanguage
     )
 
+    val deviceLanguage = DevicePlaybackLanguage.code()
     val languageEntries = if (showOnlyPreferredLanguages) {
         val preferredKeys = preferredOrder.toSet()
         counts.entries.filter { entry ->
-            entry.key in preferredKeys ||
+            entry.key in preferredKeys || DevicePlaybackLanguage.matches(entry.key, deviceLanguage) ||
                 entry.key == currentLanguageKey ||
                 entry.key == SubtitleUnknownLanguageKey
         }
@@ -2046,6 +2047,7 @@ private fun buildSubtitleLanguageRailItems(
     val sortedItems = languageEntries
         .sortedWith(
             compareBy<Map.Entry<String, Int>>(
+                { entry -> !DevicePlaybackLanguage.matches(entry.key, deviceLanguage) },
                 { entry ->
                     val preferredIndex = preferredOrder.indexOf(entry.key)
                     if (preferredIndex >= 0) preferredIndex else Int.MAX_VALUE

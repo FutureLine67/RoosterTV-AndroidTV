@@ -68,22 +68,17 @@ fun UpdateBannerHost(
     val update = state.update ?: state.installedUpdate
     val showBanner = state.showBanner && update != null
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = showBanner,
-            enter = expandVertically(
-                expandFrom = Alignment.Top,
-                animationSpec = tween(durationMillis = 300)
-            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Top,
-                animationSpec = tween(durationMillis = 240)
-            ) + fadeOut(animationSpec = tween(durationMillis = 150))
+    content()
+    // Keep the underlying screen and its focus position intact while an update is offered.
+    if (showBanner && update != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = onDismissBanner,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            update?.let {
+            Box(Modifier.fillMaxWidth(0.88f)) {
                 UpdateBanner(
                     state = state,
-                    update = it,
+                    update = update,
                     isInstalledUpdate = state.update == null,
                     autoDismissPaused = showReleaseNotes,
                     onDownload = onDownload,
@@ -92,14 +87,6 @@ fun UpdateBannerHost(
                     onDismiss = onDismissBanner
                 )
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            content()
         }
     }
 

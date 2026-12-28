@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,7 +138,32 @@ fun LiveTvLoadingHost(navController: NavController) {
         else -> null
     }
     // How long it's been working, so a long first load reads as busy rather than stuck.
-    val busy = showImportProgress && message != null
+    val stage by com.nuvio.tv.livetv.data.ProviderImport.current.collectAsState()
+    var minimized by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(stage) {
+        if (stage == null) {
+            kotlinx.coroutines.delay(3000)
+            minimized = false
+        }
+    }
+    val initial = showImportProgress && stage != null && !minimized && !playing
+    if (initial) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { minimized = true }) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.background(Color(0xFF17191C), RoundedCornerShape(18.dp)).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
+            ) {
+                CircularProgressIndicator()
+                LiveText("Setting up IPTV", color = Color.White, size = 22.sp)
+                LiveText(message ?: stage.orEmpty(), color = Color.LightGray, size = 16.sp, maxLines = 3)
+                androidx.compose.material3.Button(onClick = { minimized = true }) {
+                    androidx.compose.material3.Text("Continue in background")
+                }
+            }
+        }
+    }
+    val busy = showImportProgress && message != null && !initial
     val startedAt = androidx.compose.runtime.remember(busy) { System.currentTimeMillis() }
     val elapsedSec by androidx.compose.runtime.produceState(0L, busy) {
         value = 0L

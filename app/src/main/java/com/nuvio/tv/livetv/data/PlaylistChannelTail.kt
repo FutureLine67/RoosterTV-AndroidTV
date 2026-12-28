@@ -11,6 +11,10 @@ internal class PlaylistChannelTail(
 ) {
     private val from = channels.size
     private val unmarked = BitSet()
+    private val suffixes = HashMap<String, Int>()
+
+    fun nextKey(base: String): String = uniqueChannelKey(base, usedKeys, suffixes)
+
     var removed: Int = 0
         private set
 
@@ -36,15 +40,14 @@ internal class PlaylistChannelTail(
         if (removed == 0) return nextNumber
 
         for (i in from until channels.size) usedKeys.remove(channels[i].key)
+        suffixes.clear()
         var counter = firstNumber
         var write = from
         for (read in from until channels.size) {
             if (unmarked[read - from]) continue
             val channel = channels[read]
             val baseKey = "${channel.sourceId}|${channel.tvgId ?: ""}|${channel.name}"
-            var key = baseKey
-            var suffix = 2
-            while (!usedKeys.add(key)) key = "$baseKey#${suffix++}"
+            val key = nextKey(baseKey)
             val number = if (channel.autoNumber) counter else channel.number
             counter = maxOf(counter, number) + 1
             channels[write++] = if (key == channel.key && number == channel.number) channel

@@ -188,7 +188,7 @@ enum class ProfileSelectionMode {
     Management
 }
 
-private sealed interface ProfilePinOverlayState {
+internal sealed interface ProfilePinOverlayState {
     val profile: UserProfile
 
     data class Unlock(override val profile: UserProfile) : ProfilePinOverlayState
@@ -1627,7 +1627,7 @@ internal fun CreateProfileOverlay(
 
                     ProfileNameField(
                         value = profileName,
-                        onValueChange = { if (it.length <= 20) profileName = it },
+                        onValueChange = { profileName = editProfileName(profileName, it) },
                         focusRequester = nameFocusRequester,
                         rightFocusRequester = avatarFocusRequester.takeIf { avatarCatalog.isNotEmpty() },
                         onFocused = { leftPanelFocusRequester = nameFocusRequester }
@@ -1987,7 +1987,7 @@ internal fun EditProfileOverlay(
 
                     ProfileNameField(
                         value = profileName,
-                        onValueChange = { if (it.length <= 20) profileName = it },
+                        onValueChange = { profileName = editProfileName(profileName, it) },
                         focusRequester = nameFocusRequester,
                         rightFocusRequester = avatarFocusRequester.takeIf {
                             selectedEditorTab == ProfileEditorTab.Avatar && avatarCatalog.isNotEmpty()
@@ -2189,7 +2189,7 @@ internal fun ProfileUnlockDialog(
 }
 
 @Composable
-private fun ProfilePinOverlay(
+internal fun ProfilePinOverlay(
     state: ProfilePinOverlayState,
     isWorking: Boolean,
     errorMessage: String?,

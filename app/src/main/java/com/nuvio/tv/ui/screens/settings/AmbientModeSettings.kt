@@ -22,9 +22,6 @@ internal fun AmbientModeSettingsCard(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = uiState.settings
     var showTimeoutDialog by remember { mutableStateOf(false) }
-    var showCatalogsDialog by remember { mutableStateOf(false) }
-    val selectedCatalogs = settings.catalogKeys.filter { key -> uiState.catalogs.any { it.key == key } }
-
     SettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
         title = stringResource(R.string.ambient_mode_title),
@@ -42,21 +39,6 @@ internal fun AmbientModeSettingsCard(
                 subtitle = stringResource(R.string.ambient_mode_timeout_subtitle),
                 value = timeoutLabel(settings.timeoutMinutes),
                 onClick = { showTimeoutDialog = true }
-            )
-            SettingsActionRow(
-                title = stringResource(R.string.ambient_mode_catalogs),
-                subtitle = stringResource(R.string.ambient_mode_catalogs_subtitle),
-                value = if (selectedCatalogs.isEmpty()) {
-                    stringResource(R.string.ambient_mode_catalogs_default)
-                } else {
-                    stringResource(
-                        R.string.ambient_mode_catalogs_count,
-                        selectedCatalogs.size,
-                        AmbientModeSettings.MAX_CATALOGS
-                    )
-                },
-                enabled = uiState.catalogs.isNotEmpty(),
-                onClick = { showCatalogsDialog = true }
             )
         }
     }
@@ -78,24 +60,7 @@ internal fun AmbientModeSettingsCard(
         )
     }
 
-    if (showCatalogsDialog) {
-        SettingsMultiChoiceDialog(
-            title = stringResource(R.string.ambient_mode_catalogs),
-            subtitle = stringResource(R.string.ambient_mode_catalogs_dialog_subtitle),
-            options = uiState.catalogs.map { catalog ->
-                SettingsPickerOption(catalog.key, catalog.title, description = catalog.source)
-            },
-            selectedValues = selectedCatalogs,
-            onValuesSelected = { keys ->
-                viewModel.setCatalogKeys(keys)
-                showCatalogsDialog = false
-            },
-            onDismiss = { showCatalogsDialog = false },
-            width = 620.dp,
-            maxHeight = 460.dp,
-            maxSelections = AmbientModeSettings.MAX_CATALOGS
-        )
-    }
+
 }
 
 @Composable

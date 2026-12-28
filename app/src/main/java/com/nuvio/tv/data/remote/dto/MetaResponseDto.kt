@@ -48,12 +48,18 @@ data class MetaDto(
     @Json(name = "_hasLandscapePoster") val hasLandscapePoster: Boolean? = null,
     @Json(name = "_hasLogo") val hasLogo: Boolean? = null,
     @Json(name = "_hasLinks") val hasLinks: Boolean? = null,
-    @Json(name = "_hasVideos") val hasVideos: Boolean? = null
+    @Json(name = "_hasVideos") val hasVideos: Boolean? = null,
+    @Json(name = "moviedb_id") val movieDbId: Any? = null,
 )
 
 @JsonClass(generateAdapter = true)
 data class TrailerStreamDto(
-    @Json(name = "ytId") val ytId: String? = null
+    @Json(name = "ytId") val ytId: String? = null,
+    @Json(name = "url") val url: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "thumbnail") val thumbnail: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -114,7 +120,11 @@ data class MetaTrailerDto(
     @Json(name = "type") val type: String? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "ytId") val ytId: String? = null,
-    @Json(name = "lang") val lang: String? = null
+    @Json(name = "lang") val lang: String? = null,
+    @Json(name = "url") val url: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "thumbnail") val thumbnail: String? = null
 )
 
 @JsonClass(generateAdapter = true)

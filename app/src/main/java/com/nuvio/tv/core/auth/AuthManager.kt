@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.auth
 
+import com.nuvio.tv.core.network.RoosterEndpoints
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -162,6 +163,9 @@ class AuthManager @Inject constructor(
             is AuthState.FullAccount -> state.userId
             else -> null
         }
+
+    /** Short-lived account bearer for the Connect receiver registration. Never persisted by callers. */
+    fun accessTokenOrNull(): String? = auth.currentAccessTokenOrNull()?.takeIf { it.isNotBlank() }
 
     /**
      * Returns the effective user ID for data operations.
@@ -684,6 +688,44 @@ class AuthManager @Inject constructor(
         if (primary.equals(fallback, ignoreCase = true)) return null
         return "$fallback$endpoint"
     }
+
+    /** Only a local picker URI is accepted. Decode with subsampling, strip metadata and
+     * store the picture in the signed-in user's own RoosterTV storage folder. */
+    internal suspend fun uploadProfileIcon(uri: android.net.Uri, profileId: Int): String =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val owner = checkNotNull(currentUserId)
+            val session = checkNotNull(auth.currentSessionOrNull())
+            val server = serverConfiguration.backendUrl.trimEnd('/')
+            require(RoosterEndpoints.isOfficialApi(server) && session.user?.id == owner)
+            require(uri.scheme == "content" && profileId > 0)
+            val resolver = context.contentResolver
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            require(bounds.outWidth > 0 && bounds.outHeight > 0)
+            bounds.inJustDecodeBounds = false
+            while (maxOf(bounds.outWidth, bounds.outHeight) / bounds.inSampleSize.coerceAtLeast(1) > 512) {
+                bounds.inSampleSize = bounds.inSampleSize.coerceAtLeast(1) * 2
+            }
+            val bitmap = checkNotNull(resolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+            })
+            val bytes = try {
+                java.io.ByteArrayOutputStream().apply {
+                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, this))
+                }.toByteArray()
+            } finally { bitmap.recycle() }
+            require(bytes.size <= 1572864)
+            val key = "$owner/$profileId/${java.util.UUID.randomUUID()}.png"
+            val request = okhttp3.Request.Builder().url("$server/storage/v1/object/avatars/$key")
+                .header("apikey", serverConfiguration.publishableKey)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .post(bytes.toRequestBody("image/png".toMediaType())).build()
+            check(currentUserId == owner)
+            okhttp3.OkHttpClient.Builder().followRedirects(false).build().newCall(request).execute().use {
+                check(it.isSuccessful && currentUserId == owner)
+            }
+            "$server/storage/v1/object/public/avatars/$key"
+        }
 
     private fun supabaseHeaders(accessToken: String? = null): Map<String, String> =
         buildMap {

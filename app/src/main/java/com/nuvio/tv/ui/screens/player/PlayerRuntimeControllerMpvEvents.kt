@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.LastPlaybackDiagnostics
 import com.nuvio.tv.data.repository.PlaybackIssueErrorInput
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
@@ -276,29 +277,37 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
                 detailedErrorOverride.contains(technical) -> detailedErrorOverride
             else -> "$detailedErrorOverride\n\n$technical"
         }
-        Log.e(
-            PlayerRuntimeController.TAG,
-            "MPV_PLAYBACK_ERROR: source=$source code=$mpvErrorCode detail=$detailedError"
-        )
-        playbackAnalyticsDiagnostics.recordRawEventLine(
-            "MPV_PLAYBACK_ERROR: source=$source mpvErrorCode=$mpvErrorCode " +
-                "httpStatus=${mpvHttpStatusCodeFromLog()} detail=${detailedError.take(200)}"
-        )
-        lastPlaybackIssueError = PlaybackIssueErrorInput(
-            displayMessage = detailedError,
-            errorCode = mpvErrorCode,
-            errorCodeName = mpvErrorCodeName(mpvErrorCode),
-            exceptionClass = "libmpv",
-            causeClass = source,
-            causeMessage = detailedError.takeIf { it.isNotBlank() },
-            httpStatus = mpvHttpStatusCodeFromLog()
-        )
-        lastPlaybackDiagnosticsForReport =
-            lastPlaybackDiagnosticsForReport.copy(result = "Error: $detailedError")
+        if (!connectManagedPlayback) {
+            Log.e(
+                PlayerRuntimeController.TAG,
+                "MPV_PLAYBACK_ERROR: source=$source code=$mpvErrorCode detail=$detailedError"
+            )
+            playbackAnalyticsDiagnostics.recordRawEventLine(
+                "MPV_PLAYBACK_ERROR: source=$source mpvErrorCode=$mpvErrorCode " +
+                    "httpStatus=${mpvHttpStatusCodeFromLog()} detail=${detailedError.take(200)}"
+            )
+            lastPlaybackIssueError = PlaybackIssueErrorInput(
+                displayMessage = detailedError,
+                errorCode = mpvErrorCode,
+                errorCodeName = mpvErrorCodeName(mpvErrorCode),
+                exceptionClass = "libmpv",
+                causeClass = source,
+                causeMessage = detailedError.takeIf { it.isNotBlank() },
+                httpStatus = mpvHttpStatusCodeFromLog()
+            )
+            lastPlaybackDiagnosticsForReport =
+                lastPlaybackDiagnosticsForReport.copy(result = "Error: $detailedError")
+        } else {
+            lastPlaybackIssueError = null
+            lastPlaybackDiagnosticsForReport = LastPlaybackDiagnostics.EMPTY
+        }
 
-        // A link that has likely expired is fetched again before anything else is tried on it.
-        if (tryRefreshExpiredLinkAfterError(detailedError)) return
-        if (tryFallbackToNextSourceAfterError(detailedError)) return
+        // Connect uses only the scoped media refresh/phone handoff path, never local source search.
+        if (!connectManagedPlayback) {
+            // A link that has likely expired is fetched again before anything else is tried on it.
+            if (tryRefreshExpiredLinkAfterError(detailedError)) return
+            if (tryFallbackToNextSourceAfterError(detailedError)) return
+        }
 
         if (startupFailed &&
             maybeAutoSwitchInternalPlayerOnStartupError(

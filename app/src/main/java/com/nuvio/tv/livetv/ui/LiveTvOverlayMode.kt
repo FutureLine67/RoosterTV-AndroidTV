@@ -203,14 +203,15 @@ private fun OverlayModeContent(
         }
     }
     LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
+    var stationPicker by remember { mutableStateOf<LiveChannel?>(null) }
     // Closes itself after a while without a key press.
-    if (autoClose) LaunchedEffect(activity) {
+    if (autoClose && stationPicker == null) LaunchedEffect(activity) {
         delay(15_000)
         if (futurePrompt == null && recordMenu == null && infoMenu == null) onClose()
     }
 
     val focusedChannel = channels.getOrNull(chIndex)
-    if (level == OverlayLevel.CHANNELS && recordMenu == null && futurePrompt == null) {
+    if (level == OverlayLevel.CHANNELS && recordMenu == null && futurePrompt == null && stationPicker == null) {
         focusedChannel?.let { stationChecks(viewModel, it.key, ui.alternatives(it.key)) }
     }
     // The schedule preview and show details follow the highlight once it settles, not on
@@ -354,7 +355,12 @@ private fun OverlayModeContent(
                 programs[c.key]?.firstOrNull { now >= it.startMs && now < it.stopMs }?.let { c to it }
             }
             else -> null
-        } ?: return
+        } ?: run {
+            // No show on now to record, but the station has several copies: straight to its streams.
+            val ch = if (level == OverlayLevel.CHANNELS) focusedChannel else null
+            if (ch != null && ui.alternatives(ch.key).size > 1) stationPicker = ch
+            return
+        }
         recordMenu = target
     }
     /** OK is acted on when released, so holding it can open the record menu instead. */
@@ -525,6 +531,18 @@ private fun OverlayModeContent(
         }
     }
 
+    stationPicker?.let { station ->
+        GroupedGuideChannelPicker(
+            viewModel, station, ui.alternatives(station.key), programs, playback.channelKey, now, use24h,
+            onDismiss = { stationPicker = null; activity++ },
+            onPick = { feed ->
+                stationPicker = null
+                val wasPlaying = feed.key == playback.channelKey && playback.catchupTitle == null
+                if (!wasPlaying) viewModel.preview(feed)
+                if (wasPlaying || !settings.overlayKeepOpen || level == OverlayLevel.SCHEDULE) onClose() else activity++
+            },
+        )
+    }
     futurePrompt?.let { (ch, p) ->
         val first = remember { FocusRequester() }
         val bell = com.nuvio.tv.livetv.calendar.rememberLiveBell(p, ch)
@@ -602,6 +620,14 @@ private fun OverlayModeContent(
                     com.nuvio.tv.livetv.record.LiveTvNotice.show(viewModel.toggleSeries(ch, p, newOnly = true))
                     recordMenu = null
                     activity++
+                }
+                val streams = ui.alternatives(ch.key).size
+                if (streams > 1 && onNow) MenuItem(
+                    androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_choose_stream) + " · " +
+                        androidx.compose.ui.res.pluralStringResource(com.nuvio.tv.R.plurals.iptv_grouped_stream_count, streams, streams)
+                ) {
+                    recordMenu = null
+                    stationPicker = ch
                 }
                 MenuItem("Program info", Modifier.focusRequester(infoItem)) {
                     recordMenu = null

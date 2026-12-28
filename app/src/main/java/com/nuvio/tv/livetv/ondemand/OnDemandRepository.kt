@@ -14,8 +14,10 @@ import com.nuvio.tv.livetv.model.PlaylistSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.nuvio.tv.livetv.data.ProviderImport
+import com.nuvio.tv.livetv.data.playlistLines
+import com.nuvio.tv.livetv.data.providerMetadata
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +50,8 @@ data class VodTech(
     val channels: Int?,
     val language: String?,
     val bitrateKbps: Int?,
-    val durationSecs: Int?
+    val durationSecs: Int?,
+    val audioLanguageCode: String? = null
 ) {
     /** "4K", "1080p", "720p" or "SD". */
     val quality: String?
@@ -175,6 +178,7 @@ class OnDemandRepository @Inject constructor(
     val status: StateFlow<OnDemandStatus> = _status.asStateFlow()
 
     private val infoCache = com.nuvio.tv.livetv.data.boundedCache<String, VodInfo>(300)
+    private val sourceLookup = RollingOnDemandQueue(6)
     /** The last import problem, shown in settings (cleared by a clean import). */
     @Volatile private var lastProblem: String? = null
 
@@ -272,6 +276,20 @@ class OnDemandRepository @Inject constructor(
      * With [onlyId], only that provider is imported (the others are kept as they are).
      */
     suspend fun refresh(force: Boolean, onlyId: String? = null) = mutex.withLock {
+        try {
+            refreshLocked(force, onlyId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Catalog import stopped: " + failure.javaClass.simpleName)
+            _status.value = OnDemandStatus(false, "Import interrupted. Check available storage and try again.")
+        } finally {
+            quietImport = false
+            if (_status.value.loading) _status.value = OnDemandStatus()
+        }
+    }
+
+    private suspend fun refreshLocked(force: Boolean, onlyId: String?) {
         val playlists = prefs.playlists.first().filter { it.enabled && it.hasVod && it.importVod }
         if (force) infoCache.clear()
         val keep = playlists.map { it.id }.toSet()
@@ -296,11 +314,11 @@ class OnDemandRepository @Inject constructor(
             _status.value = OnDemandStatus(true, text(R.string.iptv_status_importing_movies_series, pl.name), silent = quietImport)
             lastProblem = null
             // Movies and series import separately, so a problem with one keeps the other.
-            val movies = runCatching { importKind(pl, VodKind.MOVIE) }
+            val movies = runCatching { ProviderImport.run(last == 0L, "Importing movies") { importKind(pl, VodKind.MOVIE) } }
                 .onFailure { if (pl.isStalker) Log.w(TAG, "Movies for ${pl.name} failed: ${problemText(pl, it)}") else Log.w(TAG, "Movies for ${pl.name} failed", it); lastProblem = text(R.string.iptv_status_import_movies_failed, pl.name, problemText(pl, it)) }
             if (!force) com.nuvio.tv.livetv.data.BackgroundWork.awaitIdle()
             if (!force) com.nuvio.tv.livetv.data.BackgroundWork.awaitNoHeavy()
-            val series = runCatching { importKind(pl, VodKind.SERIES) }
+            val series = runCatching { ProviderImport.run(last == 0L, "Importing series") { importKind(pl, VodKind.SERIES) } }
                 .onFailure { if (pl.isStalker) Log.w(TAG, "Series for ${pl.name} failed: ${problemText(pl, it)}") else Log.w(TAG, "Series for ${pl.name} failed", it); lastProblem = text(R.string.iptv_status_import_series_failed, pl.name, problemText(pl, it)) }
             val ok = movies.isSuccess && series.isSuccess && lastProblem == null
             lastProblem?.let { problemByPlaylist[pl.id] = it } ?: problemByPlaylist.remove(pl.id)
@@ -437,8 +455,8 @@ class OnDemandRepository @Inject constructor(
         input.reader(Charsets.UTF_8).buffered(64 * 1024).use { reader ->
             var info: String? = null
             var extGroup: String? = null
-            while (true) {
-                val line = reader.readLine()?.trim()?.removePrefix("\uFEFF") ?: break
+            for (rawLine in reader.playlistLines()) {
+                val line = rawLine.trim().removePrefix("\uFEFF")
                 when {
                     line.isEmpty() -> {}
                     line.startsWith("#EXTINF", ignoreCase = true) -> { info = line; extGroup = null }
@@ -1084,7 +1102,8 @@ class OnDemandRepository @Inject constructor(
         title: String,
         year: Int?,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        publish: suspend (List<OnDemandSource>) -> Unit = {},
     ): List<OnDemandSource> = withContext(Dispatchers.IO) {
         val kind = when (type.lowercase()) {
             "movie" -> VodKind.MOVIE
@@ -1094,8 +1113,16 @@ class OnDemandRepository @Inject constructor(
         if (!contentReady()) return@withContext emptyList()
         val candidates = LinkedHashMap<String, VodItem>()
         tmdbId?.let { id -> runCatching { db.byTmdb(kind, id) }.getOrDefault(emptyList()).forEach { candidates[it.uid] = it } }
-        if (title.isNotBlank()) {
-            runCatching { db.byTitle(kind, title) }.getOrDefault(emptyList())
+        val alternateTitle = if (kind == VodKind.SERIES) {
+            when (OnDemandDatabase.coreKey(title)) {
+                "legendsoftomorrow" -> "DC's Legends of Tomorrow"
+                "dcslegendsoftomorrow" -> "Legends of Tomorrow"
+                else -> null
+            }
+        } else null
+        for (name in listOfNotNull(title.takeIf { it.isNotBlank() }, alternateTitle)) {
+            runCatching { db.byTitle(kind, name) }.getOrDefault(emptyList())
+                .plus(runCatching { db.bySourceEdition(kind, name) }.getOrDefault(emptyList()))
                 .filter { year == null || it.year == null || kotlin.math.abs(it.year - year) <= 1 }
                 .forEach { candidates.putIfAbsent(it.uid, it) }
         }
@@ -1126,24 +1153,19 @@ class OnDemandRepository @Inject constructor(
             val name = runCatching { db.categoryName(item.playlistId, item.kind, item.categoryId) }.getOrNull().orEmpty()
             !com.nuvio.tv.livetv.parental.ParentalControls.isLocked("vod:$uid", name, settings, user.lockedGroups)
         }
-        // Best copies first: by the quality in the name here (so a 4K copy isn't cut by the limit),
-        // then by what the provider reports about each file below.
-        val picked = allowed.sortedByDescending { qualityRank(qualityOf(it.name).orEmpty()) }.take(6)
-        // All copies are asked about at the same time (they used to go one after another, so six
-        // slow answers added up to minutes). A Stalker portal's copies still go one at a time:
-        // a portal works through one session, and parallel requests can upset it.
-        val playlists = picked.map { it.playlistId }.distinct().associateWith { playlist(it) }
-        val out: List<OnDemandSource> = kotlinx.coroutines.coroutineScope {
-            picked.groupBy { it.playlistId }.map { (plId, items) ->
-                async {
-                    val pl = playlists[plId] ?: return@async emptyList<OnDemandSource>()
-                    if (pl.isStalker) items.mapNotNull { sourceOf(it, pl, kind, season, episode) }
-                    else items.map { item -> async { sourceOf(item, pl, kind, season, episode) } }.awaitAll().filterNotNull()
-                }
-            }.awaitAll().flatten()
+        val ranked = allowed.sortedByDescending { qualityRank(qualityOf(it.name).orEmpty()) }
+        val playlists = ranked.map { it.playlistId }.distinct().associateWith { playlist(it) }
+        val found = arrayOfNulls<OnDemandSource>(ranked.size)
+        sourceLookup.resolve(
+            ranked,
+            portalKey = { item -> item.playlistId.takeIf { playlists[it]?.isStalker == true } },
+            lookup = { item -> playlists[item.playlistId]?.let { sourceOf(item, it, kind, season, episode) } },
+        ).collect { (index, source) ->
+            found[index] = source
+            publish(found.filterNotNull().sortedByDescending { sourceRank(it) })
         }
-        // Highest quality first (4K, 1080p, 720p, SD); copies with no hint keep their order, last.
-        out.sortedByDescending { sourceRank(it) }
+        // Highest quality first (4K, 1080p, 720p, SD); ties retain their candidate order.
+        found.filterNotNull().sortedByDescending { sourceRank(it) }
     }
 
     /** One provider copy for the stream list, or null when it doesn't have that movie or episode. */
@@ -1192,7 +1214,7 @@ class OnDemandRepository @Inject constructor(
         val request = Request.Builder().url(url).header("User-Agent", userAgent.ifBlank { LiveTvRepository.DEFAULT_UA }).build()
         client.newCall(request).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")
-            return r.body?.string() ?: error("Empty response")
+            return r.providerMetadata()
         }
     }
 
@@ -1221,7 +1243,9 @@ class OnDemandRepository @Inject constructor(
             transfer.contains("arib-std-b67") -> "HLG"
             else -> null
         }
-        val lang = a?.optJSONObject("tags")?.optString("language")?.takeIf { it.isNotBlank() && it != "und" }?.let { code ->
+        val audioLanguageCode = a?.optJSONObject("tags")?.optString("language")
+            ?.takeIf { it.isNotBlank() && it != "und" }
+        val lang = audioLanguageCode?.let { code ->
             runCatching { java.util.Locale(code).displayLanguage }.getOrNull()?.takeIf { it.isNotBlank() && it != code } ?: code.uppercase()
         }
         return VodTech(
@@ -1234,7 +1258,8 @@ class OnDemandRepository @Inject constructor(
             channels = a?.optInt("channels")?.takeIf { it > 0 },
             language = lang,
             bitrateKbps = bitrate,
-            durationSecs = duration
+            durationSecs = duration,
+            audioLanguageCode = audioLanguageCode
         )
     }
 

@@ -3115,8 +3115,8 @@
     <string name="official_server_description">Anda akan dikeluarkan dari server kustom dan aplikasi akan dimulai ulang dengan layanan resmi.</string>
     <string name="official_server_action">Gunakan server resmi</string>
     <string name="custom_server_error_invalid_url">Masukkan URL Backend HTTP atau HTTPS yang valid.</string>
-    <string name="custom_server_error_official_active">roostertv-api.nolanslab.cc adalah server resmi dan sudah dipilih.</string>
-    <string name="custom_server_error_official_available">roostertv-api.nolanslab.cc adalah server resmi. Tutup dialog ini dan pilih Gunakan server resmi untuk beralih kembali.</string>
+    <string name="custom_server_error_official_active">api.roostertv.app adalah server resmi dan sudah dipilih.</string>
+    <string name="custom_server_error_official_available">api.roostertv.app adalah server resmi. Tutup dialog ini dan pilih Gunakan server resmi untuk beralih kembali.</string>
     <string name="custom_server_error_connection">Tidak dapat menjangkau endpoint discovery. Periksa URL dan ketersediaan server.</string>
     <string name="custom_server_error_http">Endpoint discovery mengembalikan HTTP %1$d.</string>
     <string name="custom_server_error_response_too_large">Dokumen discovery lebih besar dari yang diizinkan.</string>

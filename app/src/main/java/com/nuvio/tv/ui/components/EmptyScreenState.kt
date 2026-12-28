@@ -26,7 +26,8 @@ fun EmptyScreenState(
     subtitle: String? = null,
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
-    height: Dp = 400.dp
+    height: Dp = 400.dp,
+    expression: Int = com.nuvio.tv.R.drawable.rooster_confused
 ) {
     Column(
         modifier = modifier
@@ -36,11 +37,10 @@ fun EmptyScreenState(
         verticalArrangement = Arrangement.Center
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(expression),
                 contentDescription = null,
-                modifier = Modifier.size(80.dp),
-                tint = NuvioTheme.colors.TextTertiary
+                modifier = Modifier.size(80.dp)
             )
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
         }

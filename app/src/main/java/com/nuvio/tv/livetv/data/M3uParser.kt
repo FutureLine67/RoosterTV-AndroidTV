@@ -58,7 +58,7 @@ object M3uParser {
         // used for every channel that doesn't set its own.
         val headerCatchup = mutableMapOf<String, String>()
 
-        reader.lineSequence().forEach { rawLine ->
+        reader.playlistLines().forEach { rawLine ->
             val line = rawLine.trim().removePrefix("\uFEFF")
             if (line.isEmpty()) return@forEach
             when {
@@ -85,7 +85,8 @@ object M3uParser {
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
                     val opt = line.substringAfter(':')
                     val key = opt.substringBefore('=').trim().lowercase()
-                    val value = opt.substringAfter('=', "").trim()
+                    // Some playlists quote the value (http-user-agent="Mozilla/5.0 …").
+                    val value = opt.substringAfter('=', "").trim().removeSurrounding("\"").trim()
                     when (key) {
                         "http-user-agent" -> pendingHeaders["User-Agent"] = value
                         "http-referrer", "http-referer" -> pendingHeaders["Referer"] = value
