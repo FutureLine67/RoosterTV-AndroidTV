@@ -2,6 +2,40 @@ name: RoosterTV AndroidTV release packages
 
 on:
   workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition to package
+        required: true
+        type: choice
+        options: [Both, Full, Playstore]
+        default: Both
+      version_name:
+        description: Version shown to viewers
+        required: true
+        type: string
+        default: "0.1.0-alpha.14"
+      version_code:
+        description: Monotonically increasing Android version code
+        required: true
+        type: string
+        default: "108614"
+  workflow_call:
+    inputs:
+      edition:
+        description: Edition to package
+        required: true
+        type: string
+        default: Both
+      version_name:
+        description: Version shown to viewers
+        required: true
+        type: string
+        default: "0.1.0-alpha.14"
+      version_code:
+        description: Monotonically increasing Android version code
+        required: true
+        type: string
+        default: "108614"
 
 permissions:
   contents: read
@@ -12,7 +46,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        variant: [Full, Playstore]
+        variant: ${{ fromJSON(inputs.edition == 'Playstore' && '["Playstore"]' || inputs.edition == 'Full' && '["Full"]' || '["Full","Playstore"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
@@ -29,12 +63,16 @@ jobs:
         with:
           go-version-file: vpn-android/native/go.mod
           cache: false
-      - name: Build unsigned release for local signing
+      - name: Test and build unsigned preview packages
         env:
+          APP_VERSION_NAME: ${{ inputs.version_name }}
+          APP_VERSION_CODE: ${{ inputs.version_code }}
           BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
         run: |
           set -euo pipefail
           test -n "$BACKEND_KEY"
+          [[ "$APP_VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]]
+          [[ "$APP_VERSION_NAME" =~ ^[0-9A-Za-z.+-]+$ ]]
           if [[ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]]; then
             sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
             if [[ ! -x "$sdkmanager" ]]; then
@@ -49,9 +87,17 @@ jobs:
           cp local.properties local.dev.properties
           chmod +x gradlew
           variant=${{ matrix.variant }}
+          test_variant="$variant"
+          # Two unrelated legacy unit tests compile only against the Full flavor's
+          # plugin and VPN classes. The Connect/settings suite is flavor independent;
+          # run it against Full once, then build the Playstore flavor separately.
+          if [[ "$variant" == Playstore ]]; then test_variant=Full; fi
+          ./gradlew ":app:test${test_variant}DebugUnitTest" --tests '*ConnectPlaybackRulesTest' --tests '*SettingsCatalogTest' \
+            -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
           tasks=(":app:assemble${variant}Release")
           if [[ "$variant" == Playstore ]]; then tasks+=(":app:bundlePlaystoreRelease"); fi
-          ./gradlew "${tasks[@]}" -PunsignedForLocalSigning=true -PlivetvBuildNumber=13 \
+          ./gradlew "${tasks[@]}" -PunsignedForLocalSigning=true "-PlivetvVersionCode=$APP_VERSION_CODE" "-PlivetvVersionName=$APP_VERSION_NAME" \
             -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-parallel --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
             -x "lintVitalAnalyze${variant}Release" -x "lintVitalReport${variant}Release" -x "lintVital${variant}Release"
