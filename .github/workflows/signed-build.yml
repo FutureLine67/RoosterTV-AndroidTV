@@ -1,0 +1,144 @@
+name: RoosterTV AndroidTV signed build
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/signed-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signing-check:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Test release key with minimal APK
+        env:
+          ROOSTERTV_KEYSTORE_BASE64: ${{ secrets.ROOSTERTV_KEYSTORE_BASE64 }}
+          ROOSTERTV_KEY_ALIAS: ${{ secrets.ROOSTERTV_KEY_ALIAS }}
+          ROOSTERTV_KEY_PASSWORD: ${{ secrets.ROOSTERTV_KEY_PASSWORD }}
+          ROOSTERTV_STORE_PASSWORD: ${{ secrets.ROOSTERTV_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in ROOSTERTV_KEYSTORE_BASE64 ROOSTERTV_KEY_ALIAS ROOSTERTV_KEY_PASSWORD ROOSTERTV_STORE_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing $name repository secret."; exit 1; }
+          done
+          sign_dir=$(mktemp -d "$RUNNER_TEMP/roostertv-signing.XXXXXX")
+          trap 'rm -rf -- "$sign_dir"' EXIT
+          printf '%s' "$ROOSTERTV_KEYSTORE_BASE64" | base64 --decode > "$sign_dir/release.jks"
+          unset ROOSTERTV_KEYSTORE_BASE64
+          keytool -exportcert -rfc -keystore "$sign_dir/release.jks" \
+            -storepass:env ROOSTERTV_STORE_PASSWORD -alias "$ROOSTERTV_KEY_ALIAS" > "$sign_dir/cert.pem"
+          expected=$(openssl x509 -in "$sign_dir/cert.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          [[ -x "$apksigner" ]] || { echo "::error::Android build-tools unavailable."; exit 1; }
+          tools_dir=$(dirname "$apksigner")
+          sign_and_verify() {
+            local input="$1" output="$2" result
+            "$tools_dir/zipalign" -P 16 -f 4 "$input" "$sign_dir/aligned.apk"
+            "$apksigner" sign --ks "$sign_dir/release.jks" --ks-key-alias "$ROOSTERTV_KEY_ALIAS" \
+              --ks-pass env:ROOSTERTV_STORE_PASSWORD --key-pass env:ROOSTERTV_KEY_PASSWORD \
+              --out "$output" "$sign_dir/aligned.apk"
+            result=$("$apksigner" verify --print-certs "$output")
+            printf '%s\n' "$result"
+            grep -Fxiq "Signer #1 certificate SHA-256 digest: $expected" <<< "$result" || { echo "::error::APK signature does not match the supplied certificate."; exit 1; }
+          }
+          android_jar=$(find "$ANDROID_HOME/platforms" -type f -name android.jar | sort -V | tail -n 1)
+          [[ -f "$android_jar" ]]
+          printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.roostertv.signingprobe"><uses-sdk android:minSdkVersion="23"/><application android:hasCode="false"/></manifest>' > "$sign_dir/AndroidManifest.xml"
+          "$tools_dir/aapt2" link -I "$android_jar" --manifest "$sign_dir/AndroidManifest.xml" -o "$sign_dir/probe.apk"
+          sign_and_verify "$sign_dir/probe.apk" "$sign_dir/signed-probe.apk"
+          echo "Signing probe passed: SHA-256 $expected" >> "$GITHUB_STEP_SUMMARY"
+
+  signed-build:
+    needs: signing-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vpn-android/native/go.mod
+          cache: false
+      - name: Build unsigned release APK
+        env:
+          BACKEND_KEY: ${{ vars.NUVIO_BACKEND_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ ! -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]]; then
+            sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$sdkmanager" ]]; then
+              sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)"
+            fi
+            "$sdkmanager" --install "cmake;3.22.1"
+          fi
+          printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.roostertv.app' \
+            "NUVIO_SUPABASE_ANON_KEY=$BACKEND_KEY" \
+            'TV_LOGIN_WEB_BASE_URL=https://roostertv.app/link' \
+            'DEVICE_LOGIN_WEB_BASE_URL=https://roostertv.app/link' > local.properties
+          cp local.properties local.dev.properties
+          chmod +x gradlew
+          # Share a single heap across Kotlin compilation and D8 dex merging.
+          ./gradlew :app:assembleFullRelease -PunsignedForLocalSigning=true -Pkotlin.compiler.execution.strategy=in-process \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" --no-daemon --no-parallel --max-workers=1 \
+            -x lintVitalAnalyzeFullRelease -x lintVitalReportFullRelease -x lintVitalFullRelease
+      - name: Sign and verify release APKs
+        env:
+          ROOSTERTV_KEYSTORE_BASE64: ${{ secrets.ROOSTERTV_KEYSTORE_BASE64 }}
+          ROOSTERTV_KEY_ALIAS: ${{ secrets.ROOSTERTV_KEY_ALIAS }}
+          ROOSTERTV_KEY_PASSWORD: ${{ secrets.ROOSTERTV_KEY_PASSWORD }}
+          ROOSTERTV_STORE_PASSWORD: ${{ secrets.ROOSTERTV_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in ROOSTERTV_KEYSTORE_BASE64 ROOSTERTV_KEY_ALIAS ROOSTERTV_KEY_PASSWORD ROOSTERTV_STORE_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing $name repository secret."; exit 1; }
+          done
+          sign_dir=$(mktemp -d "$RUNNER_TEMP/roostertv-signing.XXXXXX")
+          trap 'rm -rf -- "$sign_dir"' EXIT
+          printf '%s' "$ROOSTERTV_KEYSTORE_BASE64" | base64 --decode > "$sign_dir/release.jks"
+          unset ROOSTERTV_KEYSTORE_BASE64
+          keytool -exportcert -rfc -keystore "$sign_dir/release.jks" \
+            -storepass:env ROOSTERTV_STORE_PASSWORD -alias "$ROOSTERTV_KEY_ALIAS" > "$sign_dir/cert.pem"
+          expected=$(openssl x509 -in "$sign_dir/cert.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          [[ -x "$apksigner" ]] || { echo "::error::Android build-tools unavailable."; exit 1; }
+          tools_dir=$(dirname "$apksigner")
+          sign_and_verify() {
+            local input="$1" output="$2" result
+            "$tools_dir/zipalign" -P 16 -f 4 "$input" "$sign_dir/aligned.apk"
+            "$apksigner" sign --ks "$sign_dir/release.jks" --ks-key-alias "$ROOSTERTV_KEY_ALIAS" \
+              --ks-pass env:ROOSTERTV_STORE_PASSWORD --key-pass env:ROOSTERTV_KEY_PASSWORD \
+              --out "$output" "$sign_dir/aligned.apk"
+            result=$("$apksigner" verify --print-certs "$output")
+            printf '%s\n' "$result"
+            grep -Fxiq "Signer #1 certificate SHA-256 digest: $expected" <<< "$result" || { echo "::error::APK signature does not match the supplied certificate."; exit 1; }
+          }
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/full/release/*.apk)
+          (( ${#apks[@]} > 0 )) || { echo "::error::No release APKs were built."; exit 1; }
+          mkdir -p signed-apks
+          for apk in "${apks[@]}"; do
+            name=$(basename "$apk" .apk)
+            sign_and_verify "$apk" "signed-apks/${name%-unsigned}-signed.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoosterTV-AndroidTV-signed
+          path: signed-apks/*.apk
+          if-no-files-found: error
+          retention-days: 14
