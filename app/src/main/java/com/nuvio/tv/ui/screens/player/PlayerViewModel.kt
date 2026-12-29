@@ -524,11 +524,33 @@ class PlayerViewModel @Inject constructor(
 
     private fun initConnectPlaybackBridge() {
         val managed = controller.connectManagedPlayback
-        val connectSession = if (managed) controller.connectSessionId ?: return else ConnectPolicy.secureId("local")
-        val connectItem = if (managed) controller.connectItemId ?: return else ConnectPolicy.secureId("item")
+        val localHandoff = controller.lanHandoffPlayback
+        val connectSession = controller.connectSessionId ?: if (managed) return else ConnectPolicy.secureId("local")
+        val connectItem = controller.connectItemId ?: if (managed) return else ConnectPolicy.secureId("item")
         val controls = object : ConnectPlayerControls {
             override val sessionId: String = connectSession
             override val itemId: String = connectItem
+
+            override fun localPlaybackSnapshot(): org.json.JSONObject? {
+                if (managed) return null
+                val state = controller.uiState.value
+                val timeline = controller.playbackTimeline.value
+                val playbackState = when {
+                    !state.error.isNullOrBlank() -> "error"
+                    state.playbackEnded -> "ended"
+                    state.isBuffering -> "buffering"
+                    state.isPlaying -> "playing"
+                    else -> "paused"
+                }
+                return org.json.JSONObject()
+                    .put("sessionId", sessionId)
+                    .put("itemId", itemId)
+                    .put("state", playbackState)
+                    .put("firstFrame", controller.hasRenderedFirstFrame)
+                    .put("positionMs", timeline.currentPosition.coerceAtLeast(0L))
+                    .put("durationMs", timeline.duration.takeIf { it > 0L })
+                    .put("live", timeline.isLive)
+            }
 
             override fun setPaused(paused: Boolean): Boolean {
                 val state = controller.uiState.value
@@ -662,11 +684,12 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 if (managed) monitorConnectPlayback(connectSession, connectItem)
+                else if (localHandoff) kotlinx.coroutines.awaitCancellation()
                 else monitorLocalPlayback(connectSession, connectItem)
             } finally {
                 if (ConnectPlaybackBridge.activeControls === controls) {
                     ConnectPlaybackBridge.activeControls = null
-                    if (!managed) withContext(NonCancellable) {
+                    if (!managed && !localHandoff) withContext(NonCancellable) {
                         connectCoordinator.publishLocalPlayback(connectSession, null)
                     }
                 }
@@ -815,6 +838,9 @@ class PlayerViewModel @Inject constructor(
                 if (!session.nextRef.isNullOrBlank()) { connectNextRef = session.nextRef; connectNextContentJson = session.nextContentJson; connectNextTitle = session.nextPreviewTitle }
             }
             if (state.playbackEnded && !connectEnded) {
+                // The final player sample can lag the natural EOF. Completion has already
+                // passed the player's first-frame and placeholder guards here.
+                val completedPosition = duration?.let { maxOf(pos, it) } ?: pos
                 if (connectNextAdvanceSucceeded) return
                 if (connectAdvanceInFlight) continue
                 if (!connectNextAdvanceAttempted &&
@@ -829,7 +855,7 @@ class PlayerViewModel @Inject constructor(
                         continue
                     }
                     if (!naturalEndReported && connectFirstFrame) {
-                    connectCoordinator.report(ConnectPlaybackEvent(sessionId = sessionId, itemId = itemId, state = "ended", event = "ended", positionMs = pos, durationMs = duration, seekable = seekable, profileId = connectProfileId))
+                    connectCoordinator.report(ConnectPlaybackEvent(sessionId = sessionId, itemId = itemId, state = "ended", event = "ended", positionMs = completedPosition, durationMs = duration, seekable = seekable, profileId = connectProfileId))
                         naturalEndReported = true
                     }
                     advanceConnectNext(automatic = true)
@@ -841,13 +867,13 @@ class PlayerViewModel @Inject constructor(
                     connectCoordinator.report(
                         ConnectPlaybackEvent(
                             sessionId = sessionId, itemId = itemId, state = "ended", event = "ended",
-                            positionMs = pos, durationMs = duration, seekable = seekable,
+                            positionMs = completedPosition, durationMs = duration, seekable = seekable,
                             trackRevision = connectTrackRevision.coerceAtLeast(1), tracks = tracks,
                             profileId = connectProfileId
                         )
                     )
                 }
-                connectCoordinator.endPlayback(sessionId, itemId, "ended", pos, duration, "ended")
+                connectCoordinator.endPlayback(sessionId, itemId, "ended", completedPosition, duration, "ended")
                 return
             }
             val errorText = state.error

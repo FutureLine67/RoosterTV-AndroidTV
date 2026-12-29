@@ -1250,7 +1250,11 @@ class ConnectCoordinator @Inject constructor(
         state: String
     ) {
         scope.launch {
-            endPlaybackInternal(sessionId, itemId, reason, positionMs, durationMs, state, forceGate = false)
+            // Keep the terminal event ahead of session closure so its progress outbox
+            // entry is committed before the receiver clears the active item.
+            eventMutex.withLock {
+                endPlaybackInternal(sessionId, itemId, reason, positionMs, durationMs, state, forceGate = false)
+            }
         }
     }
 

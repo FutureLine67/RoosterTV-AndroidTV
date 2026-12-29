@@ -193,6 +193,8 @@ class PlayerRuntimeController(
     internal val connectManagedPlayback: Boolean = navigationArgs.connectManaged
     internal val connectGuestPlayback: Boolean = navigationArgs.connectGuest
     internal val connectSessionId: String? = navigationArgs.connectSessionId
+    internal val lanHandoffPlayback: Boolean =
+        !connectManagedPlayback && connectSessionId != null && navigationArgs.connectItemId != null
     internal val connectItemId: String? = navigationArgs.connectItemId
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title

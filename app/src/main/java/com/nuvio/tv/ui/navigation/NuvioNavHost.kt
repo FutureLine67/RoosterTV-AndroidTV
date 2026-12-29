@@ -257,6 +257,7 @@ fun NuvioNavHost(
             }
         }
     }
+    com.nuvio.tv.connect.LanConnectApprovalDialog()
     // Live TV fork: "Remind me" messages, shown on top of whatever screen you're on.
     com.nuvio.tv.livetv.reminders.LiveTvReminderHost(navController)
     // Live TV fork: Nuvio account sync: starts when the app opens, and asks its one-time questions.
@@ -287,7 +288,7 @@ private fun openConnectInPlayer(navController: NavHostController, spec: ConnectL
         connectSessionId = spec.sessionId,
         connectItemId = spec.itemId,
         connectGuest = spec.isGuest,
-        connectManaged = true,
+        connectManaged = !spec.useLocalControl,
         connectStartPositionMs = spec.startPositionMs,
         connectLoadSavedProgress = spec.loadSavedProgress,
         connectNextRef = spec.nextRef

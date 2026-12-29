@@ -29,13 +29,15 @@ data class ConnectLaunchSpec(
     val profileId: Int?,
     val nextRef: String?,
     val nextContentJson: String?,
-    val nextPreviewTitle: String? = null
+    val nextPreviewTitle: String? = null,
+    val useLocalControl: Boolean = false
 )
 
 /** Real player controls registered by PlayerViewModel while a Connect item is on screen. */
 interface ConnectPlayerControls {
     val sessionId: String
     val itemId: String
+    fun localPlaybackSnapshot(): org.json.JSONObject? = null
     fun setPaused(paused: Boolean): Boolean
     fun seekTo(positionMs: Long): Boolean
     fun setAudioTrack(trackId: String): Boolean

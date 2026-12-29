@@ -3,6 +3,10 @@
 package com.nuvio.tv.connect
 
 import android.os.SystemClock
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.nsd.NsdManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +59,13 @@ import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 @Composable
 fun ConnectSettingsScreen(
@@ -70,6 +82,7 @@ fun ConnectSettingsScreen(
             .padding(horizontal = 48.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        LanPairingSection(state.receiverName)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -394,6 +407,112 @@ internal fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: Connec
                         onClick = { viewModel.approve(prompt, localInputFresh = true) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanPairingSection(receiverName: String) {
+    val context = LocalContext.current.applicationContext
+    ConnectButton(label = if (LanPairingPreview.enabled) "Stop local pairing" else "Start local pairing", onClick = {
+        LanPairingPreview.toggle(context, receiverName)
+    })
+    if (LanPairingPreview.enabled) {
+        ConnectButton(label = "New local pairing QR", onClick = LanPairingPreview::renewQr)
+    }
+    ConnectButton(label = "Forget all local controllers", onClick = {
+        LanPairingPreview.forgetControllers(context)
+    })
+    LanPairingPreview.error?.let { Text(it) }
+    LanPairingPreview.qr?.let { QrCode(it) }
+}
+
+private object LanPairingPreview {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var listener: Job? = null
+    private var issueQr: (() -> Unit)? = null
+    private var qrExpiry: Job? = null
+    var enabled by mutableStateOf(false)
+        private set
+    var qr by mutableStateOf<String?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    fun renewQr() { issueQr?.invoke() }
+
+    fun forgetControllers(context: Context) {
+        listener?.cancel()
+        scope.launch {
+            val pairings = LanConnectPairings(context.getSharedPreferences("connect_lan_pairings", Context.MODE_PRIVATE))
+            val cleared = kotlinx.coroutines.withContext(Dispatchers.IO) { pairings.revokeAll() }
+            if (!cleared) error = "Local controllers could not be removed."
+        }
+    }
+
+    fun toggle(context: Context, receiverName: String) {
+        if (listener?.isActive == true) {
+            listener?.cancel()
+            return
+        }
+        if (enabled) return
+        error = null
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val network = connectivity.activeNetwork
+        val capabilities = connectivity.getNetworkCapabilities(network)
+        val address = connectivity.getLinkProperties(network)?.linkAddresses?.map { it.address }
+            ?.firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
+        if (address == null || capabilities == null ||
+            !(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        ) {
+            error = "Connect the TV to a local Wi-Fi or Ethernet network."
+            return
+        }
+        enabled = true
+        val pairings = LanConnectPairings(context.getSharedPreferences("connect_lan_pairings", Context.MODE_PRIVATE))
+        listener = scope.launch {
+            val session = coroutineContext[Job]!!
+            val networkWatch = launch {
+                while (true) {
+                    delay(1000)
+                    if (connectivity.activeNetwork != network ||
+                        connectivity.getLinkProperties(network)?.linkAddresses?.none { it.address == address } != false
+                    ) {
+                        session.cancel()
+                    }
+                }
+            }
+            try {
+                listenForLanConnect(
+                    context.getSystemService(NsdManager::class.java), address, receiverName,
+                    pairings, { port, pin ->
+                        issueQr = {
+                            qrExpiry?.cancel()
+                            qr = JSONObject().put("v", 1).put("host", address.hostAddress)
+                                .put("port", port).put("pin", pin).put("secret", pairings.beginPairing()).toString()
+                            qrExpiry = launch {
+                                delay(120_000)
+                                qr = null
+                                pairings.cancelPairing()
+                            }
+                        }
+                        renewQr()
+                    }, LanConnectPlayerSession()
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Local pairing could not start."
+            } finally {
+                networkWatch.cancel()
+                qrExpiry?.cancel()
+                qrExpiry = null
+                issueQr = null
+                pairings.cancelPairing()
+                qr = null
+                enabled = false
             }
         }
     }
