@@ -278,6 +278,9 @@ class PlayerViewModel @Inject constructor(
     internal fun getPlaybackMemorySnapshot(): PlaybackMemorySnapshot =
         controller.capturePlaybackMemorySnapshot()
 
+    internal val isLanHandoffPlayback: Boolean
+        get() = controller.lanHandoffPlayback
+
     fun stopAndRelease() {
         finishConnectPlaybackIfNeeded()
         postPlayRecommendationController.stop()

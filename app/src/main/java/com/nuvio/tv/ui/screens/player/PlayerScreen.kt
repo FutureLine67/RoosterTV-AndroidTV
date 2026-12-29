@@ -526,7 +526,9 @@ fun PlayerScreen(
             shouldDispatchNatural -> {
                 viewModel.stopAndRelease()
                 val next = uiState.nextEpisode?.takeIf {
-                    it.hasAired && !(it.released.isNullOrBlank() && it.available == false)
+                    // LAN handoffs advance through the player controller while the remote is connected.
+                    !viewModel.isLanHandoffPlayback && it.hasAired &&
+                        !(it.released.isNullOrBlank() && it.available == false)
                 }
                 val cb = currentOnPlaybackEnded
                 if (cb != null) {
