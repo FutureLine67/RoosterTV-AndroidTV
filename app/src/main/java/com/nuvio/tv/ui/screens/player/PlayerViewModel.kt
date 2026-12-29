@@ -532,7 +532,22 @@ class PlayerViewModel @Inject constructor(
         val connectItem = controller.connectItemId ?: if (managed) return else ConnectPolicy.secureId("item")
         val controls = object : ConnectPlayerControls {
             override val sessionId: String = connectSession
-            override val itemId: String = connectItem
+            private var localItem = connectItem
+            private var localEpisode = localEpisodeIdentity()
+
+            override val itemId: String
+                get() {
+                    if (!localHandoff) return connectItem
+                    val episode = localEpisodeIdentity()
+                    if (episode != localEpisode) {
+                        localEpisode = episode
+                        localItem = ConnectPolicy.secureId("item")
+                    }
+                    return localItem
+                }
+
+            private fun localEpisodeIdentity() =
+                Triple(controller.currentVideoId, controller.currentSeason, controller.currentEpisode)
 
             override fun localPlaybackSnapshot(): org.json.JSONObject? {
                 if (managed) return null
@@ -553,6 +568,9 @@ class PlayerViewModel @Inject constructor(
                     .put("positionMs", timeline.currentPosition.coerceAtLeast(0L))
                     .put("durationMs", timeline.duration.takeIf { it > 0L })
                     .put("live", timeline.isLive)
+                    .put("videoId", state.currentVideoId)
+                    .put("season", state.currentSeason)
+                    .put("episode", state.currentEpisode)
             }
 
             override fun setPaused(paused: Boolean): Boolean {
