@@ -428,6 +428,7 @@ private fun LanPairingSection(receiverName: String) {
     ConnectButton(label = "Forget all local controllers", onClick = {
         LanPairingPreview.forgetControllers(context)
     })
+    LanPairingPreview.localEndpoint?.let { Text("TV local address: $it") }
     LanPairingPreview.error?.let { Text(it) }
     LanPairingPreview.qr?.let { QrCode(it) }
 }
@@ -440,6 +441,8 @@ private object LanPairingPreview {
     private var issueQr: (() -> Unit)? = null
     private var qrExpiry: Job? = null
     var enabled by mutableStateOf(false)
+        private set
+    var localEndpoint by mutableStateOf<String?>(null)
         private set
     var qr by mutableStateOf<String?>(null)
         private set
@@ -506,6 +509,7 @@ private object LanPairingPreview {
                 listenForLanConnect(
                     context.getSystemService(NsdManager::class.java), address, receiverName,
                     pairings, { port, pin ->
+                        localEndpoint = "${address.hostAddress}:$port"
                         issueQr = {
                             qrExpiry?.cancel()
                             qr = JSONObject().put("v", 1).put("host", address.hostAddress)
@@ -529,6 +533,7 @@ private object LanPairingPreview {
                 qrExpiry?.cancel()
                 qrExpiry = null
                 issueQr = null
+                localEndpoint = null
                 pairings.cancelPairing()
                 qr = null
                 enabled = false

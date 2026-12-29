@@ -1,8 +1,10 @@
 package com.nuvio.tv.connect
 
 import android.net.nsd.NsdManager
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -39,7 +41,9 @@ internal suspend fun listenForLanConnect(
         server.soTimeout = 500
         onListening(server.localPort, identity.publicKeyPin)
         val advertisement = launch {
-            advertiseLanConnect(manager, label, server.localPort).collect {}
+            advertiseLanConnect(manager, label, server.localPort)
+                .catch { Log.w("LanConnect", "TV discovery unavailable. Direct connections remain available.") }
+                .collect {}
         }
         try {
             while (true) {
