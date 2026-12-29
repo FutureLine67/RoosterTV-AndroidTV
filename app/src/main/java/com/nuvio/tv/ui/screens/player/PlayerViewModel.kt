@@ -537,7 +537,7 @@ class PlayerViewModel @Inject constructor(
 
             override val itemId: String
                 get() {
-                    if (!localHandoff) return connectItem
+                    if (managed || (!localHandoff && !com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY)) return connectItem
                     val episode = localEpisodeIdentity()
                     if (episode != localEpisode) {
                         localEpisode = episode
