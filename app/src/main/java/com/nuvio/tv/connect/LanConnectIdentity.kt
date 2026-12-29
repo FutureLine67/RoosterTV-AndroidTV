@@ -15,7 +15,7 @@ internal data class LanConnectIdentity(
 ) {
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
-        private const val ALIAS = "roostertv-connect-lan-v1"
+        private const val ALIAS = "roostertv-connect-lan-v2"
 
         @Synchronized
         fun load(): LanConnectIdentity {
@@ -25,7 +25,8 @@ internal data class LanConnectIdentity(
                     initialize(
                         KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
                             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                            .setDigests(KeyProperties.DIGEST_SHA256)
+                            // Conscrypt supplies the already hashed TLS transcript to the KeyStore.
+                            .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
                             .build()
                     )
                     generateKeyPair()

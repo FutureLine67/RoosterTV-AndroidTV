@@ -48,56 +48,57 @@ internal suspend fun listenForLanConnect(
                 } catch (_: SocketTimeoutException) {
                     continue
                 }
-                client.use {
-                    var authenticated = false
-                    try {
-                        withContext(Dispatchers.IO) {
-                            client.soTimeout = 5000
-                            client.startHandshake()
-                            val input = DataInputStream(client.inputStream)
-                            val output = DataOutputStream(client.outputStream)
-                            val hello = JSONObject(LanConnectFraming.read(input))
-                            if (hello.optInt("v") != 1 || hello.optLong("seq") != 1L) return@withContext
-                            val body = hello.getJSONObject("body")
-                            val credential = when (hello.optString("type")) {
-                                "pair" -> pairings.redeem(body.getString("secret"))
-                                "authenticate" -> LanConnectCredential(body.getString("controllerId"), body.getString("token"))
-                                else -> null
-                            } ?: return@withContext
-                            authenticated = pairings.accepts(credential.controllerId, credential.token)
-                            if (!authenticated) return@withContext
-                            val reply = JSONObject().put("controllerId", credential.controllerId)
-                            if (hello.optString("type") == "pair") reply.put("token", credential.token)
+                var authenticated = false
+                try {
+                    withContext(Dispatchers.IO) {
+                        client.soTimeout = 5000
+                        client.startHandshake()
+                        val input = DataInputStream(client.inputStream)
+                        val output = DataOutputStream(client.outputStream)
+                        val hello = JSONObject(LanConnectFraming.read(input))
+                        if (hello.optInt("v") != 1 || hello.optLong("seq") != 1L) return@withContext
+                        val body = hello.getJSONObject("body")
+                        val credential = when (hello.optString("type")) {
+                            "pair" -> pairings.redeem(body.getString("secret"))
+                            "authenticate" -> LanConnectCredential(body.getString("controllerId"), body.getString("token"))
+                            else -> null
+                        } ?: return@withContext
+                        authenticated = pairings.accepts(credential.controllerId, credential.token)
+                        if (!authenticated) return@withContext
+                        val reply = JSONObject().put("controllerId", credential.controllerId)
+                        if (hello.optString("type") == "pair") reply.put("token", credential.token)
+                        LanConnectFraming.write(output, JSONObject()
+                            .put("v", 1).put("seq", 1).put("type", "authenticated")
+                            .put("requestId", hello.getString("requestId"))
+                            .put("body", reply).toString())
+                        client.soTimeout = 15000
+                        var sequence = 1L
+                        while (true) {
+                            val frame = runInterruptible { LanConnectFraming.read(input) }
+                            val message = JSONObject(frame)
+                            val expected = ++sequence
+                            if (message.optInt("v") != 1 || message.optLong("seq") != expected ||
+                                !pairings.accepts(credential.controllerId, credential.token) ||
+                                message.optString("requestId").isBlank()
+                            ) break
+                            val response = if (message.optString("type") == "ping") JSONObject()
+                            else JSONObject(playerSession.command(frame))
                             LanConnectFraming.write(output, JSONObject()
-                                .put("v", 1).put("seq", 1).put("type", "authenticated")
-                                .put("requestId", hello.getString("requestId"))
-                                .put("body", reply).toString())
-                            client.soTimeout = 15000
-                            var sequence = 1L
-                            while (true) {
-                                val frame = runInterruptible { LanConnectFraming.read(input) }
-                                val message = JSONObject(frame)
-                                val expected = ++sequence
-                                if (message.optInt("v") != 1 || message.optLong("seq") != expected ||
-                                    !pairings.accepts(credential.controllerId, credential.token) ||
-                                    message.optString("requestId").isBlank()
-                                ) break
-                                val response = if (message.optString("type") == "ping") JSONObject()
-                                else JSONObject(playerSession.command(frame))
-                                LanConnectFraming.write(output, JSONObject()
-                                    .put("v", 1).put("seq", expected).put("type", "result")
-                                    .put("requestId", message.getString("requestId"))
-                                    .put("body", response).toString())
-                            }
+                                .put("v", 1).put("seq", expected).put("type", "result")
+                                .put("requestId", message.getString("requestId"))
+                                .put("body", response).toString())
                         }
-                    } catch (_: IOException) {
-                        // A dropped or malformed connection does not stop the listener.
-                    } catch (_: JSONException) {
-                        // Invalid frames cannot reach command dispatch.
-                    } finally {
-                        if (authenticated) withContext(NonCancellable + Dispatchers.Main.immediate) {
-                            playerSession.disconnect()
-                        }
+                    }
+                } catch (_: IOException) {
+                    // Include failures while closing a dropped connection.
+                } catch (_: JSONException) {
+                    // Invalid frames cannot reach command dispatch.
+                } finally {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        try { client.close() } catch (_: IOException) {}
+                    }
+                    if (authenticated) withContext(NonCancellable + Dispatchers.Main.immediate) {
+                        playerSession.disconnect()
                     }
                 }
             }
