@@ -83,6 +83,10 @@ fun ConnectSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         LanPairingSection(state.receiverName)
+        if (com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY) {
+            ConnectButton(label = "Back", onClick = onBack)
+            return@Column
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

@@ -137,6 +137,10 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
+        buildConfigField(
+            "boolean", "CONNECT_LAN_ONLY",
+            (providers.gradleProperty("roostertv.connect.lanOnly").orNull == "true").toString()
+        )
         applicationId = "com.nuvio.tv"
         testInstrumentationRunner = providers.gradleProperty("nuvioTestInstrumentationRunner")
             .orElse("androidx.test.runner.AndroidJUnitRunner")

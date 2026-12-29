@@ -10,6 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
+import com.nuvio.tv.BuildConfig
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -27,6 +28,7 @@ class ConnectApi(
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun post(path: String, bearer: String?, body: JSONObject): ConnectApiResult {
+        checkLegacyTransport()
         val builder = Request.Builder()
             .url("$baseUrl/${path.trimStart('/')}")
             .post(body.toString().toRequestBody(jsonType))
@@ -38,6 +40,7 @@ class ConnectApi(
     }
 
     suspend fun get(path: String, bearer: String?): ConnectApiResult {
+        checkLegacyTransport()
         val builder = Request.Builder()
             .url("$baseUrl/${path.trimStart('/')}")
             .get()
@@ -46,6 +49,14 @@ class ConnectApi(
         if (!bearer.isNullOrBlank()) builder.header("Authorization", "Bearer $bearer")
         val response = execute(builder.build())
         return response.use { parse(path, it) }
+    }
+
+    private fun checkLegacyTransport() {
+        if (BuildConfig.CONNECT_LAN_ONLY) throw ConnectApiException(
+            code = "UPDATE_REQUIRED",
+            message = "Pair with this TV on your local network.",
+            httpStatus = 410
+        )
     }
 
     private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->

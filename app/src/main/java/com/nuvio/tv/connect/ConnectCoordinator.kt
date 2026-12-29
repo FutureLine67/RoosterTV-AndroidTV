@@ -86,6 +86,7 @@ class ConnectCoordinator @Inject constructor(
     // ---- Lifecycle -------------------------------------------------------
 
     fun setForeground(active: Boolean) {
+        if (com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY) return
         if (foreground == active) return
         foreground = active
         if (active) {
@@ -121,6 +122,7 @@ class ConnectCoordinator @Inject constructor(
 
     /** Publishes status for a player started from the TV's own menus. This never writes history. */
     suspend fun publishLocalPlayback(publisherId: String, playback: JSONObject?) = localPlaybackMutex.withLock {
+        if (com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY) return@withLock
         if (playback == null && localPlaybackPublisherId != publisherId) return@withLock
         val registration = store.loadRegistration() ?: return@withLock
         if (registration.ownerId == null || registration.expiresAtMs <= System.currentTimeMillis()) return@withLock
