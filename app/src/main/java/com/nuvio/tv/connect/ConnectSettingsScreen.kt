@@ -435,6 +435,8 @@ private fun LanPairingSection(receiverName: String) {
 private object LanPairingPreview {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var listener: Job? = null
+    private var playerSession: LanConnectPlayerSession? = null
+    private var revoking = false
     private var issueQr: (() -> Unit)? = null
     private var qrExpiry: Job? = null
     var enabled by mutableStateOf(false)
@@ -446,21 +448,32 @@ private object LanPairingPreview {
 
     fun renewQr() { issueQr?.invoke() }
 
-    fun forgetControllers(context: Context) {
+    private fun stopListener() {
+        playerSession?.disconnect()
         listener?.cancel()
+    }
+
+    fun forgetControllers(context: Context) {
+        if (revoking) return
+        revoking = true
+        stopListener()
         scope.launch {
-            val pairings = LanConnectPairings(context.getSharedPreferences("connect_lan_pairings", Context.MODE_PRIVATE))
-            val cleared = kotlinx.coroutines.withContext(Dispatchers.IO) { pairings.revokeAll() }
-            if (!cleared) error = "Local controllers could not be removed."
+            try {
+                val pairings = LanConnectPairings(context.getSharedPreferences("connect_lan_pairings", Context.MODE_PRIVATE))
+                val cleared = kotlinx.coroutines.withContext(Dispatchers.IO) { pairings.revokeAll() }
+                error = if (cleared) null else "Local controllers could not be removed."
+            } finally {
+                revoking = false
+            }
         }
     }
 
     fun toggle(context: Context, receiverName: String) {
         if (listener?.isActive == true) {
-            listener?.cancel()
+            stopListener()
             return
         }
-        if (enabled) return
+        if (enabled || revoking) return
         error = null
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val network = connectivity.activeNetwork
@@ -476,15 +489,16 @@ private object LanPairingPreview {
         }
         enabled = true
         val pairings = LanConnectPairings(context.getSharedPreferences("connect_lan_pairings", Context.MODE_PRIVATE))
+        val playback = LanConnectPlayerSession()
+        playerSession = playback
         listener = scope.launch {
-            val session = coroutineContext[Job]!!
             val networkWatch = launch {
                 while (true) {
                     delay(1000)
                     if (connectivity.activeNetwork != network ||
                         connectivity.getLinkProperties(network)?.linkAddresses?.none { it.address == address } != false
                     ) {
-                        session.cancel()
+                        stopListener()
                     }
                 }
             }
@@ -503,13 +517,14 @@ private object LanPairingPreview {
                             }
                         }
                         renewQr()
-                    }, LanConnectPlayerSession()
+                    }, playback
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 error = "Local pairing could not start."
             } finally {
+                playerSession = null
                 networkWatch.cancel()
                 qrExpiry?.cancel()
                 qrExpiry = null
