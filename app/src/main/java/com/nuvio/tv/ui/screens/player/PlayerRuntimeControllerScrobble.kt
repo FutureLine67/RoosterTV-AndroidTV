@@ -106,16 +106,20 @@ internal fun PlayerRuntimeController.preparePlaybackBeforeStart(
         // seek to be silently skipped — the player would start from 0:00
         // or hang in buffering after a late seek.
         val partyPositionMs = partyResumePositionMs()
+        val connectPositionMs = navigationArgs.connectStartPositionMs?.takeIf {
+            !lanHandoffPlayback || (currentVideoId == navigationArgs.videoId &&
+                currentSeason == navigationArgs.initialSeason && currentEpisode == navigationArgs.initialEpisode)
+        }
         if (streamFallbackResumePosition != null) {
             pendingResumeProgress = null
             _uiState.update { it.copy(pendingSeekPosition = streamFallbackResumePosition) }
         } else if (partyPositionMs != null) {
             pendingResumeProgress = null
             _uiState.update { it.copy(pendingSeekPosition = partyPositionMs) }
-        } else if (navigationArgs.connectStartPositionMs != null) {
+        } else if (connectPositionMs != null) {
             pendingResumeProgress = null
             _uiState.update {
-                it.copy(pendingSeekPosition = navigationArgs.connectStartPositionMs.takeIf { position -> position > 0L })
+                it.copy(pendingSeekPosition = connectPositionMs.takeIf { position -> position > 0L })
             }
         } else if (loadSavedProgress) {
             recordLoadingDiagnosticEvent(
