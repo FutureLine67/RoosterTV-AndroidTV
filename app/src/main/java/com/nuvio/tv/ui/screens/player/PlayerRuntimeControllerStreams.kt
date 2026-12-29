@@ -2121,9 +2121,7 @@ internal fun PlayerRuntimeController.cancelNextEpisodePreload() {
 
 internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = false) {
     if (connectManagedPlayback) return
-    // The preview connection ends after handoff confirmation. The next item
-    // requires an explicit local action until LAN session autoplay is available.
-    if (lanHandoffPlayback && !userInitiated) return
+    if (lanHandoffPlayback && !lanAutoplayArmed && !userInitiated) return
     if (isPartyControlLocked) {
         if (userInitiated) partyBlocksControl()
         return

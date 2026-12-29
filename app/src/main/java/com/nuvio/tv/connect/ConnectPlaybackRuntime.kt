@@ -38,6 +38,7 @@ interface ConnectPlayerControls {
     val sessionId: String
     val itemId: String
     fun localPlaybackSnapshot(): org.json.JSONObject? = null
+    fun setLanAutoplayArmed(armed: Boolean): Boolean = false
     fun setPaused(paused: Boolean): Boolean
     fun seekTo(positionMs: Long): Boolean
     fun setAudioTrack(trackId: String): Boolean

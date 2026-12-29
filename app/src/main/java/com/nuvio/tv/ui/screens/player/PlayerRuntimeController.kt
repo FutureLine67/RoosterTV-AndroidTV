@@ -195,6 +195,7 @@ class PlayerRuntimeController(
     internal val connectSessionId: String? = navigationArgs.connectSessionId
     internal val lanHandoffPlayback: Boolean =
         !connectManagedPlayback && connectSessionId != null && navigationArgs.connectItemId != null
+    internal var lanAutoplayArmed = false
     internal val connectItemId: String? = navigationArgs.connectItemId
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title

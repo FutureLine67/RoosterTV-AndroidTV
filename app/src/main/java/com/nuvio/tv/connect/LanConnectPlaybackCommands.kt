@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URI
 
 internal class LanConnectPlayerSession {
-    private var controlledItem: ConnectPlayerControls? = null
+    private var armedPlayer: ConnectPlayerControls? = null
 
     suspend fun command(frame: String): String = withContext(Dispatchers.Main.immediate) {
         val controls = ConnectPlaybackBridge.activeControls
@@ -28,14 +28,21 @@ internal class LanConnectPlayerSession {
         }
         if (snapshot == null) return@withContext JSONObject().put("status", "stale_item").toString()
         val result = dispatchLanPlaybackCommand(frame, controls)
-        if (JSONObject(result).optString("status") == "applied") controlledItem = controls
+        if (JSONObject(result).optString("status") == "applied") {
+            when (message.optString("type")) {
+                "armNext" -> armedPlayer = controls
+                "cancelNext" -> if (armedPlayer === controls) armedPlayer = null
+            }
+        }
         result
     }
 
     fun disconnect() {
-        val controls = controlledItem
-        controlledItem = null
-        if (controls != null && ConnectPlaybackBridge.activeControls === controls) controls.cancelNext()
+        val controls = armedPlayer
+        armedPlayer = null
+        if (controls != null && ConnectPlaybackBridge.activeControls === controls) {
+            controls.setLanAutoplayArmed(false)
+        }
     }
 }
 
@@ -118,7 +125,8 @@ internal fun dispatchLanPlaybackCommand(frame: String, controls: ConnectPlayerCo
             if (body.isNull("trackId")) null else body.getString("trackId")
         )
         "goLive" -> controls.goLive()
-        "cancelNext" -> controls.cancelNext()
+        "armNext" -> controls.setLanAutoplayArmed(true)
+        "cancelNext" -> controls.setLanAutoplayArmed(false) || controls.cancelNext()
         "stop" -> controls.stop()
         else -> return JSONObject().put("status", "unsupported_command").toString()
     }
