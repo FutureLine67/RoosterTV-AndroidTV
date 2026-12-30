@@ -148,7 +148,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1086
-        versionName = "0.1.0-alpha.15"
+        versionName = "0.1.0-alpha.20"
         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
         // build; -PfastTsRewind=false turns it off.
         buildConfigField("String", "ACCOUNT_DEVICE_ISSUER_SPKI",
@@ -422,7 +422,7 @@ android.defaultConfig.buildConfigField(
     "String", "NUVIO_BASE_VERSION", "\"${android.defaultConfig.versionName ?: ""}\""
 )
 
-val livetvBuildNumber = (findProperty("livetvBuildNumber") as String?)?.toIntOrNull() ?: 15
+val livetvBuildNumber = (findProperty("livetvBuildNumber") as String?)?.toIntOrNull() ?: 20
 android.defaultConfig.versionCode = (findProperty("livetvVersionCode") as String?)?.toIntOrNull()
     ?: (android.defaultConfig.versionCode ?: 1) * 100 + livetvBuildNumber
 (findProperty("livetvVersionName") as String?)?.takeIf { it.isNotBlank() }?.let {
