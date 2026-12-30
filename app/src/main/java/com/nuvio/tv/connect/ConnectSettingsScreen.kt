@@ -431,10 +431,10 @@ private fun LanPairingSection(receiverName: String) {
         LanPairingPreview.toggle(context, receiverName)
     })
     if (LanPairingPreview.enabled) {
-        ConnectButton(label = "New local pairing QR", onClick = LanPairingPreview::renewQr)
+        ConnectButton(label = if (LanPairingPreview.guestCode == null) "Show guest code" else "New guest code", onClick = LanPairingPreview::renewQr)
     }
     ConnectButton(label = "Forget all local controllers", onClick = {
-        LanPairingPreview.forgetControllers(context)
+        LanPairingPreview.forgetControllers(context, receiverName)
     })
     LanPairingPreview.localEndpoint?.let { Text("TV local address: $it") }
     LanPairingPreview.error?.let { Text(it) }
@@ -451,7 +451,7 @@ internal interface LanConnectAuthEntryPoint {
     fun authManager(): AuthManager
 }
 
-private object LanPairingPreview {
+internal object LanPairingPreview {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var listener: Job? = null
     private var playerSession: LanConnectPlayerSession? = null
@@ -476,7 +476,7 @@ private object LanPairingPreview {
         listener?.cancel()
     }
 
-    fun forgetControllers(context: Context) {
+    fun forgetControllers(context: Context, receiverName: String) {
         if (revoking) return
         revoking = true
         stopListener()
@@ -486,16 +486,27 @@ private object LanPairingPreview {
                 val cleared = kotlinx.coroutines.withContext(Dispatchers.IO) { pairings.revokeAll() }
                 error = if (cleared) null else "Local controllers could not be removed."
             } finally {
+                listener?.join()
                 revoking = false
+                startIfEnabled(context, receiverName)
             }
         }
     }
 
+    fun startIfEnabled(context: Context, receiverName: String) {
+        if (receiverPreferences(context).getBoolean("receiver_enabled", true)) start(context, receiverName)
+    }
+
     fun toggle(context: Context, receiverName: String) {
-        if (listener?.isActive == true) {
-            stopListener()
-            return
-        }
+        val enable = !enabled
+        receiverPreferences(context).edit().putBoolean("receiver_enabled", enable).apply()
+        if (enable) start(context, receiverName) else stopListener()
+    }
+
+    private fun receiverPreferences(context: Context) =
+        context.getSharedPreferences("connect_lan_pairings", Context.MODE_PRIVATE)
+
+    private fun start(context: Context, receiverName: String) {
         if (enabled || revoking) return
         error = null
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -548,7 +559,6 @@ private object LanPairingPreview {
                                 pairings.cancelPairing()
                             }
                         }
-                        renewQr()
                     }, playback,
                     accountIdentity = accountCredential@{ identity ->
                         val now = System.currentTimeMillis() / 1000L

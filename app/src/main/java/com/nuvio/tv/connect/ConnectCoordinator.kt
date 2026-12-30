@@ -41,7 +41,7 @@ private const val FOREGROUND_RESYNC_MS = 15_000L
  */
 @Singleton
 class ConnectCoordinator @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val authManager: AuthManager,
     okHttpClient: OkHttpClient,
     private val playbackSink: ConnectPlaybackSinkImpl,
@@ -68,7 +68,7 @@ class ConnectCoordinator @Inject constructor(
     private val _state = MutableStateFlow(
         ConnectUiState(
             receiverName = deviceName(),
-            guestGate = store.loadRegistration()?.guestGate == true
+            guestGate = !BuildConfig.CONNECT_LAN_ONLY && store.loadRegistration()?.guestGate == true
         )
     )
     val state: StateFlow<ConnectUiState> = _state.asStateFlow()
@@ -86,7 +86,10 @@ class ConnectCoordinator @Inject constructor(
     // ---- Lifecycle -------------------------------------------------------
 
     fun setForeground(active: Boolean) {
-        if (com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY) return
+        if (BuildConfig.CONNECT_LAN_ONLY) {
+            if (active) LanPairingPreview.startIfEnabled(context, state.value.receiverName)
+            return
+        }
         if (foreground == active) return
         foreground = active
         if (active) {
