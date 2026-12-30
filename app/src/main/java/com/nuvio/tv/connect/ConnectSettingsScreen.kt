@@ -454,6 +454,7 @@ internal interface LanConnectAuthEntryPoint {
 internal object LanPairingPreview {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var listener: Job? = null
+    private var networkCallbackRegistered = false
     private var playerSession: LanConnectPlayerSession? = null
     private var revoking = false
     private var issueQr: (() -> Unit)? = null
@@ -494,7 +495,23 @@ internal object LanPairingPreview {
     }
 
     fun startIfEnabled(context: Context, receiverName: String) {
+        watchForLocalNetwork(context, receiverName)
         if (receiverPreferences(context).getBoolean("receiver_enabled", true)) start(context, receiverName)
+    }
+
+    private fun watchForLocalNetwork(context: Context, receiverName: String) {
+        if (networkCallbackRegistered || android.os.Build.VERSION.SDK_INT < 24) return
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLinkPropertiesChanged(network: android.net.Network, properties: android.net.LinkProperties) {
+                scope.launch {
+                    if (network == connectivity.activeNetwork &&
+                        receiverPreferences(context).getBoolean("receiver_enabled", true)
+                    ) start(context, receiverName)
+                }
+            }
+        }
+        networkCallbackRegistered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
     }
 
     fun toggle(context: Context, receiverName: String) {
@@ -526,12 +543,14 @@ internal object LanPairingPreview {
         val playback = LanConnectPlayerSession()
         playerSession = playback
         listener = scope.launch {
+            var networkChanged = false
             val networkWatch = launch {
                 while (true) {
                     delay(1000)
                     if (connectivity.activeNetwork != network ||
                         connectivity.getLinkProperties(network)?.linkAddresses?.none { it.address == address } != false
                     ) {
+                        networkChanged = true
                         stopListener()
                     }
                 }
@@ -602,6 +621,7 @@ internal object LanPairingPreview {
                 qr = null
                 guestCode = null
                 enabled = false
+                if (networkChanged) scope.launch { startIfEnabled(context, receiverName) }
             }
         }
     }
