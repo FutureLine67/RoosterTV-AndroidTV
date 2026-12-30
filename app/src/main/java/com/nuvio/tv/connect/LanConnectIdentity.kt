@@ -6,12 +6,14 @@ import android.util.Base64
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import javax.net.ssl.SSLContext
 
 internal data class LanConnectIdentity(
     val tls: SSLContext,
-    val publicKeyPin: String
+    val publicKeyPin: String,
+    val publicKey: ECPublicKey
 ) {
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
@@ -33,7 +35,8 @@ internal data class LanConnectIdentity(
                 }
             }
             val entry = store.getEntry(ALIAS, null) as KeyStore.PrivateKeyEntry
-            val digest = MessageDigest.getInstance("SHA-256").digest(entry.certificate.publicKey.encoded)
+            val publicKey = entry.certificate.publicKey as ECPublicKey
+            val digest = MessageDigest.getInstance("SHA-256").digest(publicKey.encoded)
             val pin = Base64.encodeToString(digest, Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE)
             // Android Keystore keys are non-exportable. Use the provider's key
             // directly through a key manager instead of copying the entry.
@@ -54,7 +57,7 @@ internal data class LanConnectIdentity(
                 override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out java.security.Principal>?, socket: java.net.Socket?) = null
             }
             val tls = SSLContext.getInstance("TLSv1.3").apply { init(arrayOf(manager), null, null) }
-            return LanConnectIdentity(tls, pin)
+            return LanConnectIdentity(tls, pin, publicKey)
         }
     }
 }

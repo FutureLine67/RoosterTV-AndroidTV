@@ -437,7 +437,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             _uiState.update {
                 it.copy(
                     streamAutoPlayMode = settings.streamAutoPlayMode,
-                    streamAutoPlayNextEpisodeEnabled = settings.streamAutoPlayNextEpisodeEnabled,
+                    streamAutoPlayNextEpisodeEnabled = nextEpisodeAutoplayEnabled,
                     streamAutoPlayPreferBingeGroupForNextEpisode = settings.streamAutoPlayPreferBingeGroupForNextEpisode
                 )
             }

@@ -151,6 +151,8 @@ android {
         versionName = "0.1.0-alpha.15"
         // Faster Rewind Anytime start (picture first, rewind history saved alongside): on in every
         // build; -PfastTsRewind=false turns it off.
+        buildConfigField("String", "ACCOUNT_DEVICE_ISSUER_SPKI",
+            buildConfigString(resolveProperty(devProperties, localProperties, "ACCOUNT_DEVICE_ISSUER_SPKI", "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELeHAIwrSEi9ysgciMx3iPltJb3GH7fyFuQrHWwSBOHlQTty6AX0l07oniTev_keX3CXe5dZsHOVYQmHNPFyiMg")))
         buildConfigField("boolean", "FAST_TS_REWIND",
             (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
 

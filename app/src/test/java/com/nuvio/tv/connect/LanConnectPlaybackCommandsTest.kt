@@ -5,6 +5,9 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import java.net.URI
 import org.junit.Test
 
 class LanConnectPlaybackCommandsTest {
@@ -21,6 +24,17 @@ class LanConnectPlaybackCommandsTest {
 
         assertEquals("applied", stop("session", "episode-2", player))
         verify(exactly = 1) { player.stop() }
+    }
+
+    @Test
+    fun cleartextMediaRequiresAnExplicitPrivateLanAddress() {
+        assertTrue(isLanPlaybackStreamUri(URI("http://192.168.1.4:8000/movie.mp4")))
+        assertTrue(isLanPlaybackStreamUri(URI("http://10.0.2.2:8000/episode.mp4")))
+        assertTrue(isLanPlaybackStreamUri(URI("https://media.example.com/episode.mp4")))
+        assertFalse(isLanPlaybackStreamUri(URI("http://media.example.com/episode.mp4")))
+        assertFalse(isLanPlaybackStreamUri(URI("http://8.8.8.8/episode.mp4")))
+        assertFalse(isLanPlaybackStreamUri(URI("http://127.0.0.1/episode.mp4")))
+        assertFalse(isLanPlaybackStreamUri(URI("http://user@192.168.1.4/episode.mp4")))
     }
 
     private fun stop(sessionId: String, itemId: String, player: ConnectPlayerControls): String {

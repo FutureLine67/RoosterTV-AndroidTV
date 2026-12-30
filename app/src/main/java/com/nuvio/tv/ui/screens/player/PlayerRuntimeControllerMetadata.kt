@@ -421,7 +421,7 @@ internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionM
 
     if (_uiState.value.postPlayDismissedForCurrentEpisode) return
 
-    val autoplayAllowed = streamAutoPlayNextEpisodeEnabledSetting && (!lanHandoffPlayback || lanAutoplayArmed)
+    val autoplayAllowed = nextEpisodeAutoplayEnabled
     val shouldEnterStillWatching = shouldEnterStillWatchingPrompt(
         stillWatchingEnabled = stillWatchingEnabledSetting,
         autoPlayNextEpisodeEnabled = autoplayAllowed,

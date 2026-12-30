@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetAddress
 import java.net.URI
 
 internal class LanConnectPlayerSession {
@@ -31,13 +32,14 @@ internal class LanConnectPlayerSession {
         if (JSONObject(result).optString("status") == "applied") {
             when (message.optString("type")) {
                 "armNext" -> armedPlayer = controls
-                "cancelNext" -> if (armedPlayer === controls) armedPlayer = null
+                "cancelNext", "stop" -> if (armedPlayer === controls) armedPlayer = null
             }
         }
         result
     }
 
-    fun disconnect() {
+    // Disabling the receiver is explicit; losing a remote connection leaves playback alone.
+    fun stopReceiver() {
         val controls = armedPlayer
         armedPlayer = null
         if (controls != null && ConnectPlaybackBridge.activeControls === controls) {
@@ -69,7 +71,7 @@ private suspend fun openLanItem(body: JSONObject, controls: ConnectPlayerControl
     val contentId = body.getString("contentId")
     val title = body.getString("title")
     val position = body.getLong("positionMs")
-    if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null ||
+    if (!isLanPlaybackStreamUri(uri) ||
         type !in setOf("movie", "series", "live") || contentId.isBlank() || contentId.length > 256 ||
         title.isBlank() || title.length > 256 || position < 0L || (type == "live" && position != 0L)
     ) return JSONObject().put("status", "unsupported_media")
@@ -107,6 +109,22 @@ private suspend fun openLanItem(body: JSONObject, controls: ConnectPlayerControl
     ))
     return JSONObject().put("status", if (opened) "opening" else "unavailable")
         .put("sessionId", sessionId).put("itemId", itemId)
+}
+
+/** LAN media may be served over HTTP by a private IPv4 device. The control channel is still authenticated TLS. */
+internal fun isLanPlaybackStreamUri(uri: URI?): Boolean {
+    val host = uri?.host?.takeIf { it.isNotBlank() } ?: return false
+    if (uri.userInfo != null || uri.port == 0 || uri.port > 65_535) return false
+    if (uri.scheme.equals("https", ignoreCase = true)) return true
+    if (!uri.scheme.equals("http", ignoreCase = true)) return false
+    val parts = host.split('.')
+    if (parts.size != 4) return false
+    val octets = parts.map { part ->
+        val value = part.toIntOrNull()?.takeIf { it in 0..255 && it.toString() == part } ?: return false
+        value.toByte()
+    }
+    val address = InetAddress.getByAddress(octets.toByteArray())
+    return address.isSiteLocalAddress || address.isLinkLocalAddress
 }
 
 /** Apply on the player dispatcher after the listener authorizes the controller. */

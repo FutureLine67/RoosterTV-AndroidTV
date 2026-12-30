@@ -2167,15 +2167,16 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             } else {
                 playerSettingsDataStore.playerSettings.first()
             }
+            val autoPlayNext = nextEpisodeAutoplayEnabledFor(playerSettings.streamAutoPlayNextEpisodeEnabled)
             val shouldAutoSelectInManualMode =
                 playerSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL &&
                     (
-                        playerSettings.streamAutoPlayNextEpisodeEnabled ||
+                        autoPlayNext ||
                             playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode
                         )
             val bingeGroupOnlyManualMode =
                 shouldAutoSelectInManualMode &&
-                    (!playerSettings.streamAutoPlayNextEpisodeEnabled ||
+                    (!autoPlayNext ||
                         !playerSettings.streamAutoPlayNextEpisodeFallbackEnabled) &&
                     playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode
             if (playerSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL && !shouldAutoSelectInManualMode) {

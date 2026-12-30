@@ -630,7 +630,7 @@ class PlayerViewModel @Inject constructor(
             override fun setLanAutoplayArmed(armed: Boolean): Boolean {
                 if (!localHandoff || !controller.contentType.equals("series", ignoreCase = true)) return false
                 if (controller.lanAutoplayArmed == armed) return true
-                controller.lanAutoplayArmed = armed
+                controller.updateLanAutoplayArmed(armed)
                 if (!armed) {
                     controller.onEvent(PlayerEvent.OnDismissNextEpisodeCard, showPlaybackControls = false)
                 }

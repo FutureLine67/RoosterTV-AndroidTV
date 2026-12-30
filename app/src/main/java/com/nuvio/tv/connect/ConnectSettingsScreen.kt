@@ -66,6 +66,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.auth.AuthManager
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import java.security.KeyFactory
+import java.security.spec.X509EncodedKeySpec
 
 @Composable
 fun ConnectSettingsScreen(
@@ -109,7 +117,7 @@ fun ConnectSettingsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "${state.receiverName} · ${ConnectPolicy.connectionStatusLabel(state.presence)}",
+                        text = "${state.receiverName} Ã‚Â· ${ConnectPolicy.connectionStatusLabel(state.presence)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NuvioTheme.colors.TextSecondary
                     )
@@ -166,7 +174,7 @@ fun ConnectSettingsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (session.contentKind == "live") "TV" else "▶",
+                                text = if (session.contentKind == "live") "TV" else "Ã¢â€“Â¶",
                                 color = Color(0xFFFF8A32),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp
@@ -201,7 +209,7 @@ fun ConnectSettingsScreen(
                         }
                     }
                     Text(
-                        text = "${session.state.replaceFirstChar { it.uppercase() }} · ${formatPosition(session.positionMs)}" +
+                        text = "${session.state.replaceFirstChar { it.uppercase() }} Ã‚Â· ${formatPosition(session.positionMs)}" +
                             (session.durationMs?.takeIf { it > 0L }?.let { " / ${formatPosition(it)}" } ?: ""),
                         color = NuvioTheme.colors.TextSecondary
                     )
@@ -229,7 +237,7 @@ fun ConnectSettingsScreen(
         ConnectCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = if (state.accountConnected) "Signed in · this TV appears on account phones" else "Guest access only · sign in on the TV to appear on account phones",
+                    text = if (state.accountConnected) "Signed in Ã‚Â· this TV appears on account phones" else "Guest access only Ã‚Â· sign in on the TV to appear on account phones",
                     color = NuvioTheme.colors.TextSecondary
                 )
                 ChallengeSection(state = state, viewModel = viewModel)
@@ -246,7 +254,7 @@ fun ConnectSettingsScreen(
                     )
                 } else {
                     state.connectedDevices.forEach { device ->
-                        Text("${device.name} · ${device.platform} · ${device.status}", color = NuvioTheme.colors.TextSecondary)
+                        Text("${device.name} Ã‚Â· ${device.platform} Ã‚Â· ${device.status}", color = NuvioTheme.colors.TextSecondary)
                     }
                 }
             }
@@ -342,7 +350,7 @@ internal fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: Connec
             )
             prompt.title?.let { Text(it, color = NuvioTheme.colors.TextPrimary) }
             prompt.requesterLabel?.let { label ->
-                Text("From: $label${if (prompt.hasCurrentPlayback) " · current program keeps playing" else ""}", color = NuvioTheme.colors.TextSecondary)
+                Text("From: $label${if (prompt.hasCurrentPlayback) " Ã‚Â· current program keeps playing" else ""}", color = NuvioTheme.colors.TextSecondary)
             }
             if (prompt.purpose == "hostSource") {
                 Text(
@@ -366,10 +374,10 @@ internal fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: Connec
                     PinDots(pin.length)
                     pinError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (verifying) {
-                        Text("Checking PIN…", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+                        Text("Checking PINÃ¢â‚¬Â¦", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
                     }
                     if (!armed) {
-                        Text("Preparing local confirmation…", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+                        Text("Preparing local confirmationÃ¢â‚¬Â¦", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
                     }
                     ConnectPinPad(
                         onDigit = { digit ->
@@ -395,7 +403,7 @@ internal fun PromptCard(prompt: ConnectPrompt, armed: Boolean, viewModel: Connec
                 }
             }
             if (!armed) {
-                Text("Preparing local confirmation…", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
+                Text("Preparing local confirmationÃ¢â‚¬Â¦", color = NuvioTheme.colors.TextSecondary, fontSize = 12.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ConnectButton(
@@ -430,7 +438,17 @@ private fun LanPairingSection(receiverName: String) {
     })
     LanPairingPreview.localEndpoint?.let { Text("TV local address: $it") }
     LanPairingPreview.error?.let { Text(it) }
+    LanPairingPreview.guestCode?.let { code ->
+        Text("Guest TV code")
+        Text(code, fontFamily = FontFamily.Monospace)
+    }
     LanPairingPreview.qr?.let { QrCode(it) }
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface LanConnectAuthEntryPoint {
+    fun authManager(): AuthManager
 }
 
 private object LanPairingPreview {
@@ -444,6 +462,8 @@ private object LanPairingPreview {
         private set
     var localEndpoint by mutableStateOf<String?>(null)
         private set
+    var guestCode by mutableStateOf<String?>(null)
+        private set
     var qr by mutableStateOf<String?>(null)
         private set
     var error by mutableStateOf<String?>(null)
@@ -452,7 +472,7 @@ private object LanPairingPreview {
     fun renewQr() { issueQr?.invoke() }
 
     private fun stopListener() {
-        playerSession?.disconnect()
+        playerSession?.stopReceiver()
         listener?.cancel()
     }
 
@@ -505,6 +525,8 @@ private object LanPairingPreview {
                     }
                 }
             }
+            var cachedAccount: LanConnectAccountIdentity? = null
+            var cachedExpiresAt = 0L
             try {
                 listenForLanConnect(
                     context.getSystemService(NsdManager::class.java), address, receiverName,
@@ -512,16 +534,48 @@ private object LanPairingPreview {
                         localEndpoint = "${address.hostAddress}:$port"
                         issueQr = {
                             qrExpiry?.cancel()
+                            val secret = pairings.beginPairing()
+                            val keyPin = checkNotNull(LanConnectAccountCredential.decode(pin))
+                            val secretBytes = checkNotNull(LanConnectAccountCredential.decode(secret))
+                            val endpoint = address.address + byteArrayOf((port ushr 8).toByte(), port.toByte())
+                            guestCode = "RT1-" + LanConnectAccountCredential.encode(endpoint + keyPin + secretBytes)
                             qr = JSONObject().put("v", 1).put("host", address.hostAddress)
-                                .put("port", port).put("pin", pin).put("secret", pairings.beginPairing()).toString()
+                                .put("port", port).put("pin", pin).put("secret", secret).toString()
                             qrExpiry = launch {
                                 delay(120_000)
                                 qr = null
+                                guestCode = null
                                 pairings.cancelPairing()
                             }
                         }
                         renewQr()
-                    }, playback
+                    }, playback,
+                    accountIdentity = accountCredential@{ identity ->
+                        val now = System.currentTimeMillis() / 1000L
+                        cachedAccount?.takeIf { it.stillSignedIn() && cachedExpiresAt > now + 15 }
+                            ?.let { return@accountCredential it }
+                        val issuerBytes = LanConnectAccountCredential.decode(BuildConfig.ACCOUNT_DEVICE_ISSUER_SPKI)
+                        if (issuerBytes == null) null else {
+                            val auth = EntryPointAccessors.fromApplication(
+                                context.applicationContext, LanConnectAuthEntryPoint::class.java
+                            ).authManager()
+                            val owner = auth.currentUserId
+                            if (owner == null) null else {
+                                val issuer = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(issuerBytes))
+                                val point = identity.publicKey.w
+                                val x = LanConnectAccountCredential.encode(LanConnectAccountCredential.coordinate(point.affineX))
+                                val y = LanConnectAccountCredential.encode(LanConnectAccountCredential.coordinate(point.affineY))
+                                val encoded = auth.requestLocalDeviceCredential(owner, x, y)
+                                val verified = encoded?.let { LanConnectAccountCredential.verify(it, issuer, now) }
+                                if (encoded == null || verified == null || verified.deviceKey.w != point) null else {
+                                    LanConnectAccountIdentity(encoded, issuer) { auth.currentUserId == owner }.also {
+                                        cachedAccount = it
+                                        cachedExpiresAt = verified.expiresAt
+                                    }
+                                }
+                            }
+                        }
+                    }
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -536,6 +590,7 @@ private object LanPairingPreview {
                 localEndpoint = null
                 pairings.cancelPairing()
                 qr = null
+                guestCode = null
                 enabled = false
             }
         }

@@ -11,7 +11,8 @@ import java.io.IOException
 internal fun advertiseLanConnect(
     manager: NsdManager,
     label: String,
-    port: Int
+    port: Int,
+    publicKeyPin: String
 ): Flow<String> = callbackFlow {
     require(port in 1..65535)
     require(label.isNotBlank() && label.toByteArray(Charsets.UTF_8).size <= 63)
@@ -20,6 +21,7 @@ internal fun advertiseLanConnect(
         serviceType = "_roostertv-connect._tcp."
         setPort(port)
         setAttribute("v", "1")
+        setAttribute("pin", publicKeyPin)
     }
     val listener = object : NsdManager.RegistrationListener {
         override fun onServiceRegistered(info: NsdServiceInfo) {

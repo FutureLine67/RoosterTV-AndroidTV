@@ -63,6 +63,12 @@ private const val AUTH_ENDPOINT_EXCHANGE_TV_LOGIN = "/functions/v1/tv-logins-exc
 private val tvLoginRequestCounter = AtomicLong(0L)
 private val authJsonMediaType = "application/json".toMediaType()
 
+private val accountDeviceHttpClient = OkHttpClient.Builder()
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .callTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+    .build()
+
 private enum class SessionRefreshResult {
     REFRESHED,
     INVALID_SESSION,
@@ -162,6 +168,25 @@ class AuthManager @Inject constructor(
         get() = when (val state = _authState.value) {
             is AuthState.FullAccount -> state.userId
             else -> null
+        }
+
+    internal suspend fun requestLocalDeviceCredential(owner: String, x: String, y: String): String? =
+        withContext(Dispatchers.IO) {
+            if (serverConfiguration.isCustom || currentUserId != owner) return@withContext null
+            val token = accessTokenOrNull() ?: return@withContext null
+            val key = org.json.JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y)
+            val body = org.json.JSONObject().put("publicKey", key).toString()
+            val request = Request.Builder()
+                .url("https://api.roostertv.app/api/account/device-credential")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody(authJsonMediaType))
+                .build()
+            accountDeviceHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful || currentUserId != owner) return@withContext null
+                val source = response.body?.source() ?: return@withContext null
+                if (source.request(4097)) return@withContext null
+                org.json.JSONObject(source.readUtf8()).optString("credential").takeIf { it.isNotBlank() }
+            }
         }
 
     /** Short-lived account bearer for the Connect receiver registration. Never persisted by callers. */

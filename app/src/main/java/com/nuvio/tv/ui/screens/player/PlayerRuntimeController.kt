@@ -196,6 +196,18 @@ class PlayerRuntimeController(
     internal val lanHandoffPlayback: Boolean =
         !connectManagedPlayback && connectSessionId != null && navigationArgs.connectItemId != null
     internal var lanAutoplayArmed = false
+        private set
+
+    internal val nextEpisodeAutoplayEnabled: Boolean
+        get() = nextEpisodeAutoplayEnabledFor(streamAutoPlayNextEpisodeEnabledSetting)
+
+    internal fun nextEpisodeAutoplayEnabledFor(preference: Boolean): Boolean =
+        if (lanHandoffPlayback) lanAutoplayArmed else preference
+
+    internal fun updateLanAutoplayArmed(armed: Boolean) {
+        lanAutoplayArmed = armed
+        _uiState.update { it.copy(streamAutoPlayNextEpisodeEnabled = nextEpisodeAutoplayEnabled) }
+    }
     internal val connectItemId: String? = navigationArgs.connectItemId
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title
