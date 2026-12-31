@@ -4,7 +4,9 @@ import android.net.nsd.NsdManager
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -53,6 +55,12 @@ internal suspend fun listenForLanConnect(
         onListening(server.localPort, identity.publicKeyPin)
         val advertisement = launch {
             advertiseLanConnect(manager, label, server.localPort, identity.publicKeyPin)
+                .retryWhen { cause, _ ->
+                    if (cause !is IOException) return@retryWhen false
+                    Log.w("LanConnect", "TV discovery unavailable. Retrying LAN advertisement.")
+                    delay(5_000)
+                    true
+                }
                 .catch { Log.w("LanConnect", "TV discovery unavailable. Direct connections remain available.") }
                 .collect {}
         }

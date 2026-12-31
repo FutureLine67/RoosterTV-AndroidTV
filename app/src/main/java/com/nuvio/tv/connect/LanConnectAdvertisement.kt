@@ -32,7 +32,9 @@ internal fun advertiseLanConnect(
             close(IOException("Connect LAN advertisement failed ($errorCode)"))
         }
 
-        override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+        override fun onServiceUnregistered(info: NsdServiceInfo) {
+            close(IOException("Connect LAN advertisement was removed"))
+        }
 
         override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {
             android.util.Log.w("LanConnect", "Could not unregister Connect advertisement ($errorCode)")
