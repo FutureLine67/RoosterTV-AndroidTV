@@ -6,8 +6,6 @@ import java.security.SecureRandom
 /** Pure, testable rules for the Rooster TV Connect v1 receiver contract. */
 object ConnectPolicy {
     const val PROTOCOL_VERSION = 1
-    const val DEFAULT_BASE_URL = "https://api.roostertv.app"
-    const val BASE_PATH = "/api/connect/v1"
 
     const val PAIR_CODE_TTL_MS = 120_000L
     const val LONG_POLL_MS = 20_000L

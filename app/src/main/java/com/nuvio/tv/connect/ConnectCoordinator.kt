@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
@@ -43,16 +42,12 @@ private const val FOREGROUND_RESYNC_MS = 15_000L
 class ConnectCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val authManager: AuthManager,
-    okHttpClient: OkHttpClient,
     private val playbackSink: ConnectPlaybackSinkImpl,
     private val liveRecents: ConnectLiveRecents,
     private val exactLookup: ConnectExactLookup
 ) : ConnectPlaybackReporter {
     private val store = ConnectIdentityStore(context)
-    private val api = ConnectApi(
-        okHttpClient,
-        BuildConfig.CONNECT_BASE_URL.ifBlank { ConnectPolicy.DEFAULT_BASE_URL + ConnectPolicy.BASE_PATH }
-    )
+    private val api = ConnectApi()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sinks = CopyOnWriteArrayList<ConnectPlaybackSink>()
     private val eventMutex = Mutex()
