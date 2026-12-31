@@ -90,9 +90,41 @@ fun ConnectSettingsScreen(
             .padding(horizontal = 48.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        LaunchedEffect(state.receiverName) {
+            LanPairingPreview.startIfEnabled(context = LocalContext.current.applicationContext, receiverName = state.receiverName)
+        }
+        if (com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY) Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.rooster_connect_logo),
+                    contentDescription = "RoosterTV Connect",
+                    modifier = Modifier.size(56.dp)
+                )
+                Column {
+                    Text(
+                        text = "RoosterTV Connect",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = NuvioTheme.colors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${state.receiverName} · Local network",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                }
+            }
+            ConnectButton(label = "Back", onClick = onBack)
+        }
         LanPairingSection(state.receiverName)
         if (com.nuvio.tv.BuildConfig.CONNECT_LAN_ONLY) {
-            ConnectButton(label = "Back", onClick = onBack)
             return@Column
         }
         Row(
@@ -431,18 +463,34 @@ private fun LanPairingSection(receiverName: String) {
         LanPairingPreview.toggle(context, receiverName)
     })
     if (LanPairingPreview.enabled) {
-        ConnectButton(label = if (LanPairingPreview.guestCode == null) "Show guest code" else "New guest code", onClick = LanPairingPreview::renewQr)
+        ConnectButton(label = "New guest code", onClick = LanPairingPreview::renewQr)
     }
     ConnectButton(label = "Forget all local controllers", onClick = {
         LanPairingPreview.forgetControllers(context, receiverName)
     })
     LanPairingPreview.localEndpoint?.let { Text("TV local address: $it") }
     LanPairingPreview.error?.let { Text(it) }
-    LanPairingPreview.guestCode?.let { code ->
-        Text("Guest TV code")
-        Text(code, fontFamily = FontFamily.Monospace)
+    if (LanPairingPreview.enabled) {
+        ConnectCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Guest pairing", color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text("Scan the RoosterTV barcode or enter this code on a guest remote.", color = NuvioTheme.colors.TextSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    LanPairingPreview.guestCode?.let { code ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Guest code", color = NuvioTheme.colors.TextSecondary)
+                            Text(code, fontFamily = FontFamily.Monospace, fontSize = 24.sp, color = NuvioTheme.colors.TextPrimary)
+                        }
+                    }
+                    LanPairingPreview.qr?.let { QrCode(it) }
+                }
+            }
+        }
     }
-    LanPairingPreview.qr?.let { QrCode(it) }
 }
 
 @EntryPoint
