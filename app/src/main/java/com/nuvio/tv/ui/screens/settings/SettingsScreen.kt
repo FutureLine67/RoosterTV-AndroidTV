@@ -246,7 +246,13 @@ fun SettingsScreen(
             isWatchPartyAvailable = isWatchPartyAvailable
         )
     }
-    val visibleSections = visibleCategories.map { category -> settingsSectionSpec(category) }
+    // Keep the active profile as the first settings destination. Profile & Sync is
+    // part of that destination rather than a duplicate action inside Account.
+    val orderedVisibleCategories = remember(visibleCategories) {
+        visibleCategories.filter { it == SettingsCategory.PROFILES } +
+            visibleCategories.filter { it != SettingsCategory.PROFILES }
+    }
+    val visibleSections = orderedVisibleCategories.map { category -> settingsSectionSpec(category) }
 
     val isRtl = isRtlLayout()
     val isHorizonStyle = NuvioTheme.settingsUiStyle == SettingsUiStyle.HORIZON
@@ -1254,7 +1260,6 @@ private fun AccountSettingsInline(
             title = stringResource(R.string.settings_account),
             subtitle = stringResource(R.string.settings_account_section_subtitle)
         )
-        SettingsActionRow("Profile & Sync", "Profile Settings, devices and backups", onClick = { sharing = true })
         SettingsActionRow("Rooster TV Connect", "Pair a guest, approve requests and manage connected phones", onClick = onNavigateToConnect)
         SettingsGroupCard(
             modifier = Modifier
