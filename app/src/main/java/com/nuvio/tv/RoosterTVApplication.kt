@@ -54,7 +54,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @HiltAndroidApp
-class NuvioApplication : Application(), SingletonImageLoader.Factory {
+class RoosterTVApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var sharingAuth: com.nuvio.tv.core.auth.AuthManager
     @Inject lateinit var startupSyncService: StartupSyncService

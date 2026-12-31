@@ -34,7 +34,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
-import com.nuvio.tv.NuvioApplication
+import com.nuvio.tv.RoosterTVApplication
 import com.nuvio.tv.R
 import com.nuvio.tv.core.util.findCause
 import kotlinx.coroutines.CoroutineScope
@@ -152,7 +152,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     private val playbackHttpClient by lazy {
         PlayerPlaybackNetworking.playbackHttpClient.newBuilder()
             .socketFactory(NoDelaySocketFactory)
-            .cookieJar(NuvioApplication.extensionCookieJar)
+            .cookieJar(RoosterTVApplication.extensionCookieJar)
             .let { NuvioExoPlayerPerformanceHelper.applyNetworkOptimizations(it) }
             .build()
     }
