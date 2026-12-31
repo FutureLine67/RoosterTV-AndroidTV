@@ -23,6 +23,7 @@ import com.nuvio.tv.R
 @Composable
 internal fun ProfileSettingsContent(
     onManageProfiles: () -> Unit,
+    onSwitchProfile: () -> Unit = {},
     initialFocusRequester: FocusRequester? = null,
     viewModel: ProfileSelectionViewModel = hiltViewModel()
 ) {
@@ -53,6 +54,11 @@ internal fun ProfileSettingsContent(
                 } else {
                     Modifier
                 }
+            )
+            SettingsActionRow(
+                title = "Switch profile",
+                subtitle = "Choose a different profile",
+                onClick = onSwitchProfile
             )
         }
     }

@@ -202,6 +202,7 @@ fun SettingsScreen(
     onNavigateToHomeRows: () -> Unit = {},
     onNavigateToAuthQrSignIn: () -> Unit = {},
     onNavigateToManageProfiles: () -> Unit = {},
+    onNavigateToSwitchProfile: () -> Unit = {},
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
     onNavigateToWatchParty: () -> Unit = {},
@@ -784,6 +785,7 @@ fun SettingsScreen(
                                 integrationAnimeSkipFocusRequester = integrationAnimeSkipFocusRequester,
                                 onSharingBack = {detailHasFocus=false;allowDetailAutofocus=false;focusRailCategory(SettingsCategory.SHARING)},
                                 onNavigateToManageProfiles = onNavigateToManageProfiles,
+                                onNavigateToSwitchProfile = onNavigateToSwitchProfile,
                                 onNavigateToAddons = onNavigateToAddons,
                                 onNavigateToPlugins = onNavigateToPlugins,
                                 onNavigateToHomeRows = onNavigateToHomeRows,
@@ -994,6 +996,7 @@ private fun SettingsDetailPane(
     integrationAnimeSkipFocusRequester: FocusRequester,
     onSharingBack:()->Unit,
     onNavigateToManageProfiles: () -> Unit,
+    onNavigateToSwitchProfile: () -> Unit,
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
     onNavigateToHomeRows: () -> Unit,
@@ -1036,6 +1039,7 @@ private fun SettingsDetailPane(
         )
         SettingsCategory.PROFILES -> ProfileSettingsContent(
             onManageProfiles = onNavigateToManageProfiles,
+            onSwitchProfile = onNavigateToSwitchProfile,
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.PROFILES]
             } else {

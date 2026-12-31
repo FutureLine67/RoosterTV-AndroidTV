@@ -2239,6 +2239,7 @@ private fun PlaybackNavHost(
                 onNavigateToHomeRows = { navController.navigate(Screen.CatalogOrder.route) },
                 onNavigateToAuthQrSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
                 onNavigateToManageProfiles = { navController.navigate(Screen.ManageProfiles.route) },
+                onNavigateToSwitchProfile = { navController.navigate(Screen.ProfileSelection.route) },
                 onNavigateToSupportersContributors = {
                     navController.navigate(Screen.SupportersContributors.route)
                 },
@@ -2274,6 +2275,14 @@ private fun PlaybackNavHost(
             ProfileSelectionScreen(
                 onProfileSelected = {},
                 screenMode = ProfileSelectionMode.Management,
+                onBackPress = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.ProfileSelection.route) {
+            ProfileSelectionScreen(
+                onProfileSelected = { navController.popBackStack() },
+                screenMode = ProfileSelectionMode.Selection,
                 onBackPress = { navController.popBackStack() }
             )
         }
